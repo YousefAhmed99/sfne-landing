@@ -1,9 +1,10 @@
 import { useState, useEffect, useContext } from 'react'
-import { BrowserRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom'
-import { Dumbbell, Leaf, Moon, Sun, Globe, Menu, X, Check, Star, ShieldCheck, HeartPulse, UserCheck, Salad, Building2, Utensils, Stethoscope, Plus, Mail, Phone, MapPin, ArrowUpRight, Headset, Droplets, Send, ChevronLeft, ChevronRight, Quote, ZoomIn, UserPlus, Target, ClipboardCheck, Trophy, Sparkles, Activity, CheckCircle2, Lock, RefreshCw, Zap } from 'lucide-react'
+import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link } from 'react-router-dom'
+import { Dumbbell, Leaf, Moon, Sun, Globe, Menu, X, Check, Star, ShieldCheck, HeartPulse, UserCheck, Salad, Building2, Utensils, Stethoscope, Plus, Mail, Phone, MapPin, ArrowUpRight, Headset, Droplets, Send, ChevronLeft, ChevronRight, Quote, ZoomIn, UserPlus, Target, ClipboardCheck, Trophy, Sparkles, Activity, CheckCircle2, Lock, RefreshCw, Zap, User as UserIcon, LogOut } from 'lucide-react'
 import { D, img } from './data'
-import { Ctx, Auth, useT } from './ctx'
-import { Article, NotFound } from './pages'
+import { Ctx, Auth, useT, useAuth } from './ctx'
+import { AuthProvider } from './context/AuthContext'
+import { Article, NotFound, LoginPage, RegisterPage, ConfirmEmailPage, ForgotPasswordPage, ResetPasswordPage, GoogleCallbackPage, ProfilePage } from './pages'
 
 const Logo = () => <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.57 14.86L22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43L16.29 22l2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43L22 16.29z" /></svg>
 const Rich = ({ s }) => s.split('*').map((p, i) => (i % 2 ? <em key={i} className="ac">{p}</em> : p))
@@ -23,17 +24,21 @@ function Count({ v }) {
 
 function Header({ lang, setLang, dark, setDark, open }) {
   const t = useT(); const { pathname } = useLocation(); const [menu, setMenu] = useState(false); const [act, setAct] = useState('hero')
+  const { user, isAuthenticated, logout } = useAuth()
+  const [userDropdown, setUserDropdown] = useState(false)
+
   useEffect(() => {
     const f = () => { let cur = 'hero'; for (const [id] of D.nav) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top <= 150) cur = id } setAct(cur) }
     f(); addEventListener('scroll', f, { passive: true }); return () => removeEventListener('scroll', f)
   }, [pathname])
+
   return (
     <>
       <div className="promo"><span>🎉 {t(D.ui.promo)}</span> <a href="#pricing">{t(D.ui.promoCta)}</a></div>
       <header className="hdr">
         <div className="wrap">
           <div className="hdr-in">
-            <a href="#hero" className="brand">
+            <a href="/#hero" className="brand">
               <span className="mark"><Logo /></span>
               <span className="brand-txt">
                 <b dir="ltr">Smart Fitness <i>&amp; Nutrition</i></b>
@@ -46,14 +51,74 @@ function Header({ lang, setLang, dark, setDark, open }) {
             <div className="acts">
               <button className="ib" onClick={() => setDark(!dark)} aria-label="Theme">{dark ? <Sun size={15} /> : <Moon size={15} />}</button>
               <button className="ib" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} aria-label="Language" title={lang === 'ar' ? 'English' : 'العربية'}><Globe size={15} /></button>
-              <button className="btn ghost xs hide-s" onClick={() => open('login')}>{t(D.ui.login)}</button>
-              <button className="btn accent xs hide-s" onClick={() => open('signup')}>{t(D.ui.signup)}</button>
+
+              {isAuthenticated ? (
+                <div className="user-nav-wrap hide-s">
+                  <button
+                    type="button"
+                    className="user-pill"
+                    onClick={() => setUserDropdown(!userDropdown)}
+                    aria-expanded={userDropdown}
+                  >
+                    <span className="user-avatar-sm">
+                      {user?.firstName?.[0] || user?.userName?.[0] || 'U'}
+                    </span>
+                    <span className="user-name-sm">
+                      {user?.firstName || user?.userName || 'User'}
+                    </span>
+                  </button>
+                  {userDropdown && (
+                    <div className="user-menu-dropdown">
+                      <div className="user-menu-head">
+                        <b>{user?.firstName && user?.lastName ? `${user.firstName} ${user.lastName}` : (user?.userName || 'User')}</b>
+                        <small>{user?.email}</small>
+                      </div>
+                      <Link to="/profile" onClick={() => setUserDropdown(false)}>
+                        <UserIcon size={14} />
+                        <span>{t(D.auth.myProfile)}</span>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserDropdown(false);
+                          logout();
+                        }}
+                      >
+                        <LogOut size={14} />
+                        <span>{t(D.auth.logoutBtn)}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <Link to="/login" className="btn ghost xs hide-s">{t(D.ui.login)}</Link>
+                  <Link to="/register" className="btn accent xs hide-s">{t(D.ui.signup)}</Link>
+                </>
+              )}
+
               <button className="ib menu" onClick={() => setMenu(!menu)} aria-label="Menu">{menu ? <X size={18} /> : <Menu size={18} />}</button>
             </div>
           </div>
         </div>
-        {menu && <div className="drawer">{D.nav.map(([id, l]) => <a key={id} href={'#' + id} onClick={() => setMenu(false)}>{t(l)}</a>)}
-          <div className="drawer-b"><button className="btn ghost sm" onClick={() => { setMenu(false); open('login') }}>{t(D.ui.login)}</button><button className="btn accent sm" onClick={() => { setMenu(false); open('signup') }}>{t(D.ui.signup)}</button></div></div>}
+        {menu && (
+          <div className="drawer">
+            {D.nav.map(([id, l]) => <a key={id} href={'#' + id} onClick={() => setMenu(false)}>{t(l)}</a>)}
+            <div className="drawer-b">
+              {isAuthenticated ? (
+                <>
+                  <Link to="/profile" className="btn ghost sm" onClick={() => setMenu(false)}>{t(D.auth.myProfile)}</Link>
+                  <button className="btn accent sm" onClick={() => { setMenu(false); logout(); }}>{t(D.auth.logoutBtn)}</button>
+                </>
+              ) : (
+                <>
+                  <Link to="/login" className="btn ghost sm" onClick={() => setMenu(false)}>{t(D.ui.login)}</Link>
+                  <Link to="/register" className="btn accent sm" onClick={() => setMenu(false)}>{t(D.ui.signup)}</Link>
+                </>
+              )}
+            </div>
+          </div>
+        )}
       </header>
     </>
   )
@@ -616,25 +681,63 @@ function Home({ open }) {
 function Shell() {
   const [lang, setLang] = useState('ar')
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
-  const [modal, setModal] = useState(null)
-  const nav = useNavigate(); const loc = useLocation()
-  useEffect(() => { const r = document.documentElement; r.lang = lang; r.dir = lang === 'ar' ? 'rtl' : 'ltr'; r.dataset.theme = dark ? 'dark' : 'light'; document.title = 'Smart Fitness & Nutrition — ' + (lang === 'ar' ? 'منظومة اللياقة والتغذية الذكية' : 'Smart fitness ecosystem') }, [lang, dark])
-  useEffect(() => { if (loc.hash) setTimeout(() => document.querySelector(loc.hash)?.scrollIntoView(), 60); else scrollTo(0, 0) }, [loc.pathname, loc.hash])
+  const nav = useNavigate()
+  const loc = useLocation()
+
+  useEffect(() => {
+    const r = document.documentElement
+    r.lang = lang
+    r.dir = lang === 'ar' ? 'rtl' : 'ltr'
+    r.dataset.theme = dark ? 'dark' : 'light'
+    document.title = 'Smart Fitness & Nutrition — ' + (lang === 'ar' ? 'منظومة اللياقة والتغذية الذكية' : 'Smart fitness ecosystem')
+  }, [lang, dark])
+
+  useEffect(() => {
+    if (loc.hash) setTimeout(() => document.querySelector(loc.hash)?.scrollIntoView(), 60)
+    else scrollTo(0, 0)
+  }, [loc.pathname, loc.hash])
+
   const onClick = (e) => {
-    const el = e.target.closest('a'); if (!el || e.metaKey || e.ctrlKey || el.target) return
+    const el = e.target.closest('a')
+    if (!el || e.metaKey || e.ctrlKey || el.target) return
     const h = el.getAttribute('href') || ''
-    if (h.startsWith('/')) { e.preventDefault(); nav(h) }
-    else if (h.length > 1 && h.startsWith('#') && loc.pathname !== '/') { e.preventDefault(); nav('/' + h) }
+    if (h.startsWith('/')) {
+      e.preventDefault()
+      nav(h)
+    } else if (h.length > 1 && h.startsWith('#') && loc.pathname !== '/') {
+      e.preventDefault()
+      nav('/' + h)
+    }
   }
+
+  const openAuth = (mode) => {
+    if (mode === 'signup') nav('/register')
+    else nav('/login')
+  }
+
   return (
-    <Ctx.Provider value={lang}><Auth.Provider value={{ open: setModal }}>
-      <div onClick={onClick}>
-        <Header lang={lang} setLang={setLang} dark={dark} setDark={setDark} open={setModal} />
-        <Routes><Route path="/" element={<Home open={setModal} />} /><Route path="/blog/:id" element={<Article />} /><Route path="*" element={<NotFound />} /></Routes>
-        <Footer />
-        {modal && <Modal mode={modal} close={() => setModal(null)} />}
-      </div>
-    </Auth.Provider></Ctx.Provider>
+    <Ctx.Provider value={lang}>
+      <AuthProvider modalOpener={openAuth}>
+        <div onClick={onClick}>
+          <Header lang={lang} setLang={setLang} dark={dark} setDark={setDark} open={openAuth} />
+          <Routes>
+            <Route path="/" element={<Home open={openAuth} />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/confirm-email" element={<ConfirmEmailPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/auth/google-callback" element={<GoogleCallbackPage />} />
+            <Route path="/google-callback" element={<GoogleCallbackPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/account" element={<ProfilePage />} />
+            <Route path="/blog/:id" element={<Article />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+          <Footer />
+        </div>
+      </AuthProvider>
+    </Ctx.Provider>
   )
 }
 
