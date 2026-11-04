@@ -17,6 +17,13 @@ const ENV_BASE =
 
 export const API_BASE = (ENV_BASE || '').replace(/\/$/, '');
 
+/**
+ * Absolute backend origin. Used for full-page OAuth navigations, where the
+ * backend must set its correlation cookie on its own domain (proxying the
+ * redirect would move that cookie to the website domain and break the flow).
+ */
+export const BACKEND_ORIGIN = (ENV_BASE || 'https://sfeg-system.runasp.net').replace(/\/$/, '');
+
 const STORAGE_KEYS = {
   TOKEN: 'sfne_access_token',
   REFRESH_TOKEN: 'sfne_refresh_token',

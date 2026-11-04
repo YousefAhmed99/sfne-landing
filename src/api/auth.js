@@ -3,7 +3,12 @@
  * Integrates all SFNE Authentication & Account Endpoints
  */
 
-import { apiFetch, API_BASE, getStoredAccessToken, getStoredRefreshToken } from './client';
+import {
+  apiFetch,
+  BACKEND_ORIGIN,
+  getStoredAccessToken,
+  getStoredRefreshToken,
+} from './client';
 
 export const authApi = {
   /**
@@ -23,7 +28,9 @@ export const authApi = {
    */
   getGoogleLoginUrl(returnUrl) {
     const finalReturnUrl = returnUrl || `${window.location.origin}/auth/google-callback`;
-    return `${API_BASE}/api/Author/login-google?returnUrl=${encodeURIComponent(finalReturnUrl)}`;
+    // Full-page navigation (not fetch): the backend sets its OAuth correlation
+    // cookie here, so it must be reached on its own origin rather than the proxy.
+    return `${BACKEND_ORIGIN}/api/Author/login-google?returnUrl=${encodeURIComponent(finalReturnUrl)}`;
   },
 
   /**

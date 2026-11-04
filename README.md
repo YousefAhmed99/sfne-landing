@@ -35,6 +35,11 @@ To keep the site usable, auth requests go through a same-origin proxy:
 - **Vercel:** rewrites in `vercel.json`
 - **Netlify:** redirects in `public/_redirects`
 
+Google sign-in is the exception: that button navigates the whole page to the
+backend, not through the proxy, because the OAuth correlation cookie must be
+stored on the backend domain. The callback then returns to
+`/auth/google-callback` with the tokens.
+
 If you deploy somewhere else, proxy `/api/*` and `/Account/*` to the backend, or
 ask the backend team to enable CORS and set `VITE_API_BASE`.
 
