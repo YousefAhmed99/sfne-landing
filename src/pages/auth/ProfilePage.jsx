@@ -56,11 +56,6 @@ export function ProfilePage() {
 
   // Sync user state into profile form
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      navigate('/login', { replace: true, state: { from: { pathname: '/profile' } } });
-      return;
-    }
-
     if (user) {
       setProfileForm({
         firstName: user.firstName || '',

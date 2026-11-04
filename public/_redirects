@@ -1,1 +1,3 @@
+/api/*  https://sfeg-system.runasp.net/api/:splat  200
+/Account/*  https://sfeg-system.runasp.net/Account/:splat  200
 /*  /index.html  200

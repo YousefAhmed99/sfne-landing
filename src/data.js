@@ -61,7 +61,7 @@ export const D = {
     setNewPassBtn: ['حفظ كلمة المرور الجديدة', 'Save New Password'],
     codeLabel: ['رمز التحقق (Code)', 'Verification Code'],
     codePlaceholder: ['أدخل الرمز مثل 123456', 'Enter code e.g. 123456'],
-    userIdLabel: ['معرّف المستخدم أو البريد', 'User ID or Email'],
+    userIdLabel: ['معرّف المستخدم', 'User ID'],
     myProfile: ['ملفي الشخصي', 'My Profile'],
     editProfile: ['تعديل البيانات', 'Edit Details'],
     changePassTab: ['تغيير كلمة المرور', 'Change Password'],
@@ -69,6 +69,7 @@ export const D = {
     logoutBtn: ['تسجيل الخروج', 'Log Out'],
     confirmSentAlert: ['تم إرسال رمز التأكيد إلى بريدك الإلكتروني بنجاح.', 'Confirmation code sent to your email successfully.'],
     resetSentAlert: ['تم إرسال رمز إعادة التعيين إلى بريدك الإلكتروني.', 'Password reset code sent to your email.'],
+    forgotNote: ['تأكد من مجلد الرسائل غير المرغوب فيها إذا لم تصلك الرسالة خلال دقائق.', 'Check your spam folder if the email does not arrive within a few minutes.'],
     verifySuccess: ['تم تأكيد بريدك الإلكتروني بنجاح! يمكنك الآن تسجيل الدخول.', 'Email verified successfully! You can now log in.'],
     resetSuccess: ['تم إعادة تعيين كلمة المرور بنجاح! يمكنك الآن تسجيل الدخول.', 'Password reset successfully! You can now log in.'],
     updateSuccess: ['تم تحديث بيانات الملف الشخصي بنجاح.', 'Profile updated successfully.'],
@@ -78,6 +79,7 @@ export const D = {
     backToLogin: ['العودة لتسجيل الدخول', 'Back to login'],
     backToHome: ['العودة للرئيسية', 'Back to home'],
     pwRequirements: ['متطلبات كلمة المرور:', 'Password requirements:'],
+    pwRequirementsError: ['يجب أن تستوفي كلمة المرور جميع المتطلبات أدناه.', 'Password must meet all the requirements below.'],
     pwLength: ['8 أحرف على الأقل', 'At least 8 characters'],
     pwUpper: ['حرف كبير واحد على الأقل (A-Z)', 'At least one uppercase letter (A-Z)'],
     pwLower: ['حرف صغير واحد على الأقل (a-z)', 'At least one lowercase letter (a-z)'],
@@ -88,6 +90,43 @@ export const D = {
     userNameHint: ['3 أحرف أو أرقام بدون مسافات', 'At least 3 alphanumeric characters'],
     googleLoading: ['جارٍ توثيق الحساب عبر Google...', 'Authenticating with Google...'],
     googleSuccess: ['تم تسجيل الدخول بنجاح! جارٍ تحويلك...', 'Successfully authenticated! Redirecting...'],
+    googleErrorTitle: ['خطأ في تسجيل الدخول', 'Sign-in Failed'],
+    googleErrorDesc: ['تعذر إتمام المصادقة عبر Google. يرجى المحاولة مرة أخرى.', 'Google authentication could not be completed. Please try again.'],
+
+    // Field validation messages
+    emailRequired: ['يرجى إدخال البريد الإلكتروني.', 'Please enter your email address.'],
+    emailInvalid: ['يرجى إدخال بريد إلكتروني صحيح (مثال: name@example.com).', 'Please enter a valid email (e.g. name@example.com).'],
+    nameRequired: ['يرجى إدخال هذا الاسم.', 'Please enter this name.'],
+    nameShort: ['يجب أن يكون الاسم حرفين على الأقل.', 'Name must be at least 2 characters.'],
+    nameInvalid: ['يرجى إدخال اسم صحيح بدون أرقام أو رموز.', 'Please enter a valid name without numbers or symbols.'],
+    usernameRequired: ['يرجى إدخال اسم المستخدم.', 'Please enter a username.'],
+    usernameShort: ['يجب أن يكون اسم المستخدم 3 أحرف على الأقل.', 'Username must be at least 3 characters.'],
+    usernameInvalid: ['يمكن استخدام الحروف الإنجليزية والأرقام والرموز ( _ . - ) فقط.', 'Use English letters, numbers and ( _ . - ) only.'],
+    codeRequired: ['يرجى إدخال رمز التحقق.', 'Please enter the verification code.'],
+    requiredPassword: ['يرجى إدخال كلمة المرور.', 'Please enter your password.'],
+    passwordsNoMatchInline: ['كلمتا المرور غير متطابقتين.', 'Passwords do not match.'],
+
+    // Email verification helpers
+    confirmHelp: [
+      'افتح رسالة التأكيد في بريدك الإلكتروني وانسخ رمز التحقق. إذا كان الرابط يحتوي على معرّف المستخدم فسيتم تعبئته تلقائياً.',
+      'Open the confirmation email and copy the verification code. If the link contains your user ID it will be filled automatically.',
+    ],
+    userIdHint: ['يمكنك إيجاد المعرّف في رسالة التأكيد.', 'You can find this ID in the confirmation email.'],
+    verifyCodeHelp: ['الرمز صالح لفترة محدودة ومستخدم مرة واحدة فقط.', 'The code expires and can only be used once.'],
+    resendResetBtn: ['إعادة إرسال رمز الاستعادة', 'Resend reset code'],
+    requestNewCode: ['طلب رمز جديد', 'Request a new code'],
+    confirmInstead: ['تأكيد البريد الإلكتروني', 'Verify your email'],
+    alreadyConfirmed: ['البريد مؤكد بالفعل. يمكنك تسجيل الدخول.', 'Your email is already confirmed. You can sign in.'],
+    loginToResend: ['سجّل الدخول أولاً ثم اطلب رمزاً جديداً.', 'Sign in first, then request a new code.'],
+
+    // Session / navigation messages
+    sessionExpiredMsg: [
+      'انتهت صلاحية جلستك. يرجى تسجيل الدخول مرة أخرى للمتابعة.',
+      'Your session has expired. Please sign in again to continue.',
+    ],
+    loginRequiredMsg: ['يجب تسجيل الدخول للوصول إلى هذه الصفحة.', 'You need to sign in to access this page.'],
+    logoutDone: ['تم تسجيل الخروج بنجاح.', 'You have been signed out.'],
+    genericError: ['تعذر إتمام العملية. يرجى المحاولة مرة أخرى.', 'Something went wrong. Please try again.'],
   },
   hero: {
     badge: ['منظومة متكاملة للياقة والتغذية الرياضية', 'One system for fitness and nutrition'],

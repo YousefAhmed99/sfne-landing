@@ -1,5 +1,5 @@
 import { useState, useEffect, useContext } from 'react'
-import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link, Navigate } from 'react-router-dom'
 import { Dumbbell, Leaf, Moon, Sun, Globe, Menu, X, Check, Star, ShieldCheck, HeartPulse, UserCheck, Salad, Building2, Utensils, Stethoscope, Plus, Mail, Phone, MapPin, ArrowUpRight, Headset, Droplets, Send, ChevronLeft, ChevronRight, Quote, ZoomIn, UserPlus, Target, ClipboardCheck, Trophy, Sparkles, Activity, CheckCircle2, Lock, RefreshCw, Zap, User as UserIcon, LogOut } from 'lucide-react'
 import { D, img } from './data'
 import { Ctx, Auth, useT, useAuth } from './ctx'
@@ -26,10 +26,16 @@ function Header({ lang, setLang, dark, setDark, open }) {
   const t = useT(); const { pathname } = useLocation(); const [menu, setMenu] = useState(false); const [act, setAct] = useState('hero')
   const { user, isAuthenticated, logout } = useAuth()
   const [userDropdown, setUserDropdown] = useState(false)
+  const nav = useNavigate()
 
   useEffect(() => {
     const f = () => { let cur = 'hero'; for (const [id] of D.nav) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top <= 150) cur = id } setAct(cur) }
     f(); addEventListener('scroll', f, { passive: true }); return () => removeEventListener('scroll', f)
+  }, [pathname])
+
+  useEffect(() => {
+    setUserDropdown(false)
+    setMenu(false)
   }, [pathname])
 
   return (
@@ -79,9 +85,10 @@ function Header({ lang, setLang, dark, setDark, open }) {
                       </Link>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={async () => {
                           setUserDropdown(false);
-                          logout();
+                          await logout();
+                          nav('/', { replace: true });
                         }}
                       >
                         <LogOut size={14} />
@@ -108,7 +115,7 @@ function Header({ lang, setLang, dark, setDark, open }) {
               {isAuthenticated ? (
                 <>
                   <Link to="/profile" className="btn ghost sm" onClick={() => setMenu(false)}>{t(D.auth.myProfile)}</Link>
-                  <button className="btn accent sm" onClick={() => { setMenu(false); logout(); }}>{t(D.auth.logoutBtn)}</button>
+                  <button className="btn accent sm" onClick={async () => { setMenu(false); await logout(); nav('/', { replace: true }); }}>{t(D.auth.logoutBtn)}</button>
                 </>
               ) : (
                 <>
@@ -678,6 +685,35 @@ function Home({ open }) {
   return <main><Hero open={open} /><About /><Features /><Services /><How /><Pricing open={open} /><Gallery /><Testimonials /><Blog /><AppBanner /><Faq /><Contact /></main>
 }
 
+function AuthLoading() {
+  return (
+    <div className="auth-page">
+      <div className="wrap center">
+        <span className="page-spinner" />
+      </div>
+    </div>
+  )
+}
+
+function RequireAuth({ children }) {
+  const { isAuthenticated, isLoading, sessionExpired } = useAuth()
+  const location = useLocation()
+  if (isLoading) return <AuthLoading />
+  if (!isAuthenticated) {
+    const lang = document.documentElement.lang || 'ar'
+    const pair = sessionExpired ? D.auth.sessionExpiredMsg : D.auth.loginRequiredMsg
+    return <Navigate to="/login" replace state={{ from: location, error: pair[lang === 'ar' ? 0 : 1] }} />
+  }
+  return children
+}
+
+function GuestOnly({ children }) {
+  const { isAuthenticated, isLoading } = useAuth()
+  if (isLoading) return <AuthLoading />
+  if (isAuthenticated) return <Navigate to="/" replace />
+  return children
+}
+
 function Shell() {
   const [lang, setLang] = useState('ar')
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
@@ -722,15 +758,21 @@ function Shell() {
           <Header lang={lang} setLang={setLang} dark={dark} setDark={setDark} open={openAuth} />
           <Routes>
             <Route path="/" element={<Home open={openAuth} />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
+            <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
             <Route path="/confirm-email" element={<ConfirmEmailPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/verify-email" element={<ConfirmEmailPage />} />
+            <Route path="/auth/confirm-email" element={<ConfirmEmailPage />} />
+            <Route path="/forgot-password" element={<GuestOnly><ForgotPasswordPage /></GuestOnly>} />
+            <Route path="/reset-password" element={<GuestOnly><ResetPasswordPage /></GuestOnly>} />
+            <Route path="/auth/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
+            <Route path="/auth/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
+            <Route path="/auth/forgot-password" element={<GuestOnly><ForgotPasswordPage /></GuestOnly>} />
+            <Route path="/auth/reset-password" element={<GuestOnly><ResetPasswordPage /></GuestOnly>} />
             <Route path="/auth/google-callback" element={<GoogleCallbackPage />} />
             <Route path="/google-callback" element={<GoogleCallbackPage />} />
-            <Route path="/profile" element={<ProfilePage />} />
-            <Route path="/account" element={<ProfilePage />} />
+            <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
+            <Route path="/account" element={<RequireAuth><ProfilePage /></RequireAuth>} />
             <Route path="/blog/:id" element={<Article />} />
             <Route path="*" element={<NotFound />} />
           </Routes>

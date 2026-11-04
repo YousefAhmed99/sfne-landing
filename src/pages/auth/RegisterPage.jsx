@@ -7,15 +7,21 @@ import {
   Eye,
   EyeOff,
   AlertCircle,
-  CheckCircle2,
   Check,
   X,
   ArrowRight,
 } from 'lucide-react';
-import { useAuth, useT } from '../../ctx';
+import { useAuth, useT, useLangChangeReset } from '../../ctx';
 import { D } from '../../data';
 import { authApi } from '../../api/auth';
 import { getErrorMessage } from '../../api/errorHandler';
+import {
+  getPasswordChecks,
+  isPasswordValid,
+  validateEmail,
+  validateName,
+  validateUsername,
+} from '../../utils/validation';
 import { GoogleIcon } from './LoginPage';
 
 export function RegisterPage() {
@@ -36,72 +42,134 @@ export function RegisterPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [errorKind, setErrorKind] = useState(null); // 'unconfirmed' | 'duplicate-email' | null
+  const [fieldErrors, setFieldErrors] = useState({});
 
-  // Field updates
+  useLangChangeReset(() => {
+    setError(null);
+    setErrorKind(null);
+    setFieldErrors({});
+  });
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => ({ ...prev, [name]: '' }));
+    }
   };
 
   // Password criteria verification
   const pw = formData.password;
-  const hasMinLength = pw.length >= 8;
-  const hasUpper = /[A-Z]/.test(pw);
-  const hasLower = /[a-z]/.test(pw);
-  const hasNumber = /[0-9]/.test(pw);
-  const hasSpecial = /[^A-Za-z0-9]/.test(pw);
-  const isPasswordValid = hasMinLength && hasUpper && hasLower && hasNumber && hasSpecial;
+  const checks = getPasswordChecks(pw);
+  const passwordValid = isPasswordValid(pw);
   const doPasswordsMatch = pw.length > 0 && pw === formData.confirmPassword;
-  const isUsernameValid = formData.userName.trim().length >= 3;
 
-  const isFormValid =
-    formData.firstName.trim().length >= 2 &&
-    formData.lastName.trim().length >= 2 &&
-    isUsernameValid &&
-    formData.email.trim().includes('@') &&
-    isPasswordValid &&
-    doPasswordsMatch;
+  const validateForm = () => {
+    const errors = {};
+
+    const firstState = validateName(formData.firstName);
+    if (firstState) {
+      errors.firstName =
+        firstState === 'short'
+          ? t(D.auth.nameShort)
+          : firstState === 'invalid'
+            ? t(D.auth.nameInvalid)
+            : t(D.auth.nameRequired);
+    }
+
+    const lastState = validateName(formData.lastName);
+    if (lastState) {
+      errors.lastName =
+        lastState === 'short'
+          ? t(D.auth.nameShort)
+          : lastState === 'invalid'
+            ? t(D.auth.nameInvalid)
+            : t(D.auth.nameRequired);
+    }
+
+    const userState = validateUsername(formData.userName);
+    if (userState) {
+      errors.userName =
+        userState === 'short'
+          ? t(D.auth.usernameShort)
+          : userState === 'invalid'
+            ? t(D.auth.usernameInvalid)
+            : t(D.auth.usernameRequired);
+    }
+
+    const emailState = validateEmail(formData.email);
+    if (emailState) {
+      errors.email =
+        emailState === 'invalid' ? t(D.auth.emailInvalid) : t(D.auth.emailRequired);
+    }
+
+    if (!passwordValid) errors.password = t(D.auth.pwRequirementsError);
+    if (!doPasswordsMatch) errors.confirmPassword = t(D.auth.passwordsNoMatchInline);
+
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!isFormValid) {
-      setError(
-        document.documentElement.lang === 'ar'
-          ? 'يرجى استيفاء جميع الحقول ومتطلبات كلمة المرور.'
-          : 'Please fulfill all fields and password requirements.'
-      );
-      return;
-    }
+    setError(null);
+    setErrorKind(null);
+
+    if (!validateForm()) return;
 
     setIsLoading(true);
-    setError(null);
 
     try {
       const res = await register({
-        firstName: formData.firstName,
-        lastName: formData.lastName,
-        userName: formData.userName,
-        email: formData.email,
+        firstName: formData.firstName.trim(),
+        lastName: formData.lastName.trim(),
+        userName: formData.userName.trim(),
+        email: formData.email.trim(),
         password: formData.password,
       });
 
       if (res.isSuccess) {
-        // Redirect to email confirmation page
-        navigate('/confirm-email', {
+        const userId = res.object?.userId || res.object?.id || '';
+        const message =
+          document.documentElement.lang === 'ar'
+            ? 'تم إنشاء حسابك بنجاح! تم إرسال رمز التأكيد إلى بريدك الإلكتروني.'
+            : 'Account created! A confirmation code was sent to your email.';
+
+        try {
+          sessionStorage.setItem(
+            'sfne_pending_confirmation',
+            JSON.stringify({ email: formData.email.trim(), userId })
+          );
+        } catch {
+          /* ignore storage errors */
+        }
+
+        const params = new URLSearchParams();
+        params.set('email', formData.email.trim());
+        if (userId) params.set('userId', String(userId));
+
+        navigate(`/confirm-email?${params.toString()}`, {
           state: {
-            email: formData.email,
-            message:
-              document.documentElement.lang === 'ar'
-                ? 'تم إنشاء حسابك بنجاح! تم إرسال رمز التأكيد إلى بريدك الإلكتروني.'
-                : 'Account created! Confirmation code sent to your email.',
+            email: formData.email.trim(),
+            userId,
+            message,
           },
         });
       } else {
         const lang = document.documentElement.lang || 'ar';
         setError(getErrorMessage(res, lang));
+        if (res.message === 'User.EmailRegisteredButNotConfirmed') {
+          setErrorKind('unconfirmed');
+        } else if (
+          res.message === 'User.DuplicateEmail' ||
+          (res.errors || []).some((err) => /already registered/i.test(err))
+        ) {
+          setErrorKind('duplicate-email');
+        }
       }
     } catch (err) {
-      setError(err.message || 'Registration failed. Please try again.');
+      setError(err.message || t(D.auth.genericError));
     } finally {
       setIsLoading(false);
     }
@@ -109,8 +177,15 @@ export function RegisterPage() {
 
   const handleGoogleSignUp = () => {
     const returnUrl = `${window.location.origin}/auth/google-callback`;
+    try {
+      sessionStorage.setItem('sfne_post_login_redirect', '/');
+    } catch {
+      /* ignore storage errors */
+    }
     window.location.href = authApi.getGoogleLoginUrl(returnUrl);
   };
+
+  const confirmHref = `/confirm-email?email=${encodeURIComponent(formData.email.trim())}`;
 
   return (
     <div className="auth-page">
@@ -129,7 +204,23 @@ export function RegisterPage() {
           {error && (
             <div className="auth-alert error" role="alert">
               <AlertCircle size={18} />
-              <span>{error}</span>
+              <div className="auth-alert-content">
+                <span>{error}</span>
+                {errorKind === 'unconfirmed' && formData.email && (
+                  <Link to={confirmHref} className="auth-alert-action">
+                    {t(D.auth.verifyAccountBtn)} &larr;
+                  </Link>
+                )}
+                {errorKind === 'duplicate-email' && formData.email && (
+                  <Link
+                    to="/login"
+                    state={{ email: formData.email.trim() }}
+                    className="auth-alert-action"
+                  >
+                    {t(D.auth.logInNow)} &larr;
+                  </Link>
+                )}
+              </div>
             </div>
           )}
 
@@ -153,7 +244,7 @@ export function RegisterPage() {
             <div className="form-row-2">
               <div className="form-group">
                 <label htmlFor="reg-first">{t(D.auth.firstName)}</label>
-                <div className="input-wrap">
+                <div className={`input-wrap${fieldErrors.firstName ? ' invalid' : ''}`}>
                   <User size={18} className="input-icon" />
                   <input
                     id="reg-first"
@@ -163,13 +254,18 @@ export function RegisterPage() {
                     onChange={handleChange}
                     placeholder="محمد"
                     required
+                    autoComplete="given-name"
+                    aria-invalid={Boolean(fieldErrors.firstName)}
                   />
                 </div>
+                {fieldErrors.firstName && (
+                  <small className="field-error">{fieldErrors.firstName}</small>
+                )}
               </div>
 
               <div className="form-group">
                 <label htmlFor="reg-last">{t(D.auth.lastName)}</label>
-                <div className="input-wrap">
+                <div className={`input-wrap${fieldErrors.lastName ? ' invalid' : ''}`}>
                   <User size={18} className="input-icon" />
                   <input
                     id="reg-last"
@@ -179,8 +275,13 @@ export function RegisterPage() {
                     onChange={handleChange}
                     placeholder="علي"
                     required
+                    autoComplete="family-name"
+                    aria-invalid={Boolean(fieldErrors.lastName)}
                   />
                 </div>
+                {fieldErrors.lastName && (
+                  <small className="field-error">{fieldErrors.lastName}</small>
+                )}
               </div>
             </div>
 
@@ -191,7 +292,7 @@ export function RegisterPage() {
                   <label htmlFor="reg-username">{t(D.auth.userName)}</label>
                   <small className="label-hint">{t(D.auth.userNameHint)}</small>
                 </div>
-                <div className="input-wrap">
+                <div className={`input-wrap${fieldErrors.userName ? ' invalid' : ''}`}>
                   <User size={18} className="input-icon" />
                   <input
                     id="reg-username"
@@ -202,13 +303,18 @@ export function RegisterPage() {
                     placeholder="mohamed_ali"
                     required
                     dir="ltr"
+                    autoComplete="username"
+                    aria-invalid={Boolean(fieldErrors.userName)}
                   />
                 </div>
+                {fieldErrors.userName && (
+                  <small className="field-error">{fieldErrors.userName}</small>
+                )}
               </div>
 
               <div className="form-group">
                 <label htmlFor="reg-email">{t(D.auth.email)}</label>
-                <div className="input-wrap">
+                <div className={`input-wrap${fieldErrors.email ? ' invalid' : ''}`}>
                   <Mail size={18} className="input-icon" />
                   <input
                     id="reg-email"
@@ -219,8 +325,13 @@ export function RegisterPage() {
                     placeholder="name@example.com"
                     required
                     dir="ltr"
+                    autoComplete="email"
+                    aria-invalid={Boolean(fieldErrors.email)}
                   />
                 </div>
+                {fieldErrors.email && (
+                  <small className="field-error">{fieldErrors.email}</small>
+                )}
               </div>
             </div>
 
@@ -228,7 +339,7 @@ export function RegisterPage() {
             <div className="form-row-2">
               <div className="form-group">
                 <label htmlFor="reg-pass">{t(D.auth.password)}</label>
-                <div className="input-wrap">
+                <div className={`input-wrap${fieldErrors.password ? ' invalid' : ''}`}>
                   <Lock size={18} className="input-icon" />
                   <input
                     id="reg-pass"
@@ -239,6 +350,8 @@ export function RegisterPage() {
                     placeholder="••••••••"
                     required
                     dir="ltr"
+                    autoComplete="new-password"
+                    aria-invalid={Boolean(fieldErrors.password)}
                   />
                   <button
                     type="button"
@@ -249,11 +362,16 @@ export function RegisterPage() {
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
+                {fieldErrors.password && (
+                  <small className="field-error">{fieldErrors.password}</small>
+                )}
               </div>
 
               <div className="form-group">
                 <label htmlFor="reg-confirm">{t(D.auth.confirmPassword)}</label>
-                <div className="input-wrap">
+                <div
+                  className={`input-wrap${fieldErrors.confirmPassword ? ' invalid' : ''}`}
+                >
                   <Lock size={18} className="input-icon" />
                   <input
                     id="reg-confirm"
@@ -264,6 +382,8 @@ export function RegisterPage() {
                     placeholder="••••••••"
                     required
                     dir="ltr"
+                    autoComplete="new-password"
+                    aria-invalid={Boolean(fieldErrors.confirmPassword)}
                   />
                   <button
                     type="button"
@@ -274,6 +394,9 @@ export function RegisterPage() {
                     {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
+                {fieldErrors.confirmPassword && (
+                  <small className="field-error">{fieldErrors.confirmPassword}</small>
+                )}
               </div>
             </div>
 
@@ -282,30 +405,24 @@ export function RegisterPage() {
               <div className="pw-criteria-box">
                 <span className="pw-criteria-title">{t(D.auth.pwRequirements)}</span>
                 <div className="pw-criteria-grid">
-                  <div className={`pw-check-item ${hasMinLength ? 'valid' : ''}`}>
-                    {hasMinLength ? <Check size={14} /> : <X size={14} />}
-                    <span>{t(D.auth.pwLength)}</span>
-                  </div>
-                  <div className={`pw-check-item ${hasUpper ? 'valid' : ''}`}>
-                    {hasUpper ? <Check size={14} /> : <X size={14} />}
-                    <span>{t(D.auth.pwUpper)}</span>
-                  </div>
-                  <div className={`pw-check-item ${hasLower ? 'valid' : ''}`}>
-                    {hasLower ? <Check size={14} /> : <X size={14} />}
-                    <span>{t(D.auth.pwLower)}</span>
-                  </div>
-                  <div className={`pw-check-item ${hasNumber ? 'valid' : ''}`}>
-                    {hasNumber ? <Check size={14} /> : <X size={14} />}
-                    <span>{t(D.auth.pwNumber)}</span>
-                  </div>
-                  <div className={`pw-check-item ${hasSpecial ? 'valid' : ''}`}>
-                    {hasSpecial ? <Check size={14} /> : <X size={14} />}
-                    <span>{t(D.auth.pwSymbol)}</span>
-                  </div>
+                  {[
+                    ['pwLength', checks.pwLength],
+                    ['pwUpper', checks.pwUpper],
+                    ['pwLower', checks.pwLower],
+                    ['pwNumber', checks.pwNumber],
+                    ['pwSymbol', checks.pwSymbol],
+                  ].map(([key, valid]) => (
+                    <div key={key} className={`pw-check-item ${valid ? 'valid' : ''}`}>
+                      {valid ? <Check size={14} /> : <X size={14} />}
+                      <span>{t(D.auth[key])}</span>
+                    </div>
+                  ))}
                   {formData.confirmPassword.length > 0 && (
                     <div className={`pw-check-item ${doPasswordsMatch ? 'valid' : ''}`}>
                       {doPasswordsMatch ? <Check size={14} /> : <X size={14} />}
-                      <span>{doPasswordsMatch ? t(D.auth.pwMatch) : t(D.auth.pwNoMatch)}</span>
+                      <span>
+                        {doPasswordsMatch ? t(D.auth.pwMatch) : t(D.auth.pwNoMatch)}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -315,7 +432,7 @@ export function RegisterPage() {
             <button
               type="submit"
               className="btn accent lg auth-submit-btn"
-              disabled={isLoading || !isFormValid}
+              disabled={isLoading}
             >
               {isLoading ? (
                 <span className="btn-spinner" />

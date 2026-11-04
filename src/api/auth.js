@@ -29,10 +29,20 @@ export const authApi = {
   /**
    * 3. Google Callback API
    * GET /api/Author/google-callback?returnUrl=...
+   *
+   * Some deployments use this endpoint as the Google OAuth redirect URI,
+   * in which case the caller must forward the `code` and `state` values.
    */
-  async googleCallback(returnUrl) {
-    const query = returnUrl ? `?returnUrl=${encodeURIComponent(returnUrl)}` : '';
-    return apiFetch(`/api/Author/google-callback${query}`, {
+  async googleCallback(returnUrl, params = {}) {
+    const query = new URLSearchParams();
+    if (returnUrl) query.set('returnUrl', returnUrl);
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') {
+        query.set(key, value);
+      }
+    });
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return apiFetch(`/api/Author/google-callback${suffix}`, {
       method: 'GET',
     });
   },

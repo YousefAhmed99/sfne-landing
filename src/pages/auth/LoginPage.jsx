@@ -1,10 +1,19 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, AlertCircle, CheckCircle2, ArrowRight, ArrowLeft } from 'lucide-react';
-import { useAuth, useT } from '../../ctx';
+import {
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  CheckCircle2,
+  ArrowRight,
+} from 'lucide-react';
+import { useAuth, useT, useLangChangeReset } from '../../ctx';
 import { D } from '../../data';
 import { authApi } from '../../api/auth';
-import { getErrorMessage } from '../../api/errorHandler';
+import { getErrorMessage, isEmailNotConfirmedError } from '../../api/errorHandler';
+import { validateEmail } from '../../utils/validation';
 
 export function GoogleIcon() {
   return (
@@ -36,6 +45,7 @@ export function LoginPage() {
   const { login } = useAuth();
 
   const successMessageFromNav = location.state?.message;
+  const errorFromNav = location.state?.error;
   const initialEmail = location.state?.email || '';
 
   const [email, setEmail] = useState(initialEmail);
@@ -43,39 +53,50 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(errorFromNav || null);
   const [isUnconfirmed, setIsUnconfirmed] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
+
+  const emailError = fieldErrors.email;
+  const passwordError = fieldErrors.password;
+
+  useLangChangeReset(() => {
+    setError(null);
+    setIsUnconfirmed(false);
+    setFieldErrors({});
+  });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!email || !password) return;
+
+    const nextErrors = {};
+    const emailState = validateEmail(email);
+    if (emailState === 'required') nextErrors.email = t(D.auth.emailRequired);
+    else if (emailState === 'invalid') nextErrors.email = t(D.auth.emailInvalid);
+    if (!password) nextErrors.password = t(D.auth.requiredPassword);
+
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
 
     setIsLoading(true);
     setError(null);
     setIsUnconfirmed(false);
 
     try {
-      const res = await login({ email, password });
+      const res = await login({ email: email.trim(), password, rememberMe });
 
       if (res.isSuccess) {
-        // Redirect to intended destination or home
-        const from = location.state?.from?.pathname || '/';
-        navigate(from, { replace: true });
+        const from = location.state?.from;
+        const destination =
+          (typeof from === 'string' && from) || from?.pathname || '/';
+        navigate(destination, { replace: true });
       } else {
         const lang = document.documentElement.lang || 'ar';
-        const errorMsg = getErrorMessage(res, lang);
-        setError(errorMsg);
-
-        if (
-          res.message === 'User.EmailNotConfirmed' ||
-          res.message === 'User.EmailRegisteredButNotConfirmed' ||
-          (res.errors && res.errors.some((err) => /not confirmed/i.test(err)))
-        ) {
-          setIsUnconfirmed(true);
-        }
+        setError(getErrorMessage(res, lang));
+        setIsUnconfirmed(isEmailNotConfirmedError(res));
       }
     } catch (err) {
-      setError(err.message || 'Login failed. Please try again.');
+      setError(err.message || t(D.auth.genericError));
     } finally {
       setIsLoading(false);
     }
@@ -83,6 +104,14 @@ export function LoginPage() {
 
   const handleGoogleSignIn = () => {
     const returnUrl = `${window.location.origin}/auth/google-callback`;
+    try {
+      const from = location.state?.from;
+      const destination =
+        (typeof from === 'string' && from) || from?.pathname || '/';
+      sessionStorage.setItem('sfne_post_login_redirect', destination);
+    } catch {
+      /* storage can be unavailable in private mode */
+    }
     window.location.href = authApi.getGoogleLoginUrl(returnUrl);
   };
 
@@ -100,7 +129,7 @@ export function LoginPage() {
             <p>{t(D.auth.loginSub)}</p>
           </div>
 
-          {/* Success Banner if routed from registration or reset */}
+          {/* Success banner if routed from registration / password reset */}
           {successMessageFromNav && (
             <div className="auth-alert success" role="status">
               <CheckCircle2 size={18} />
@@ -108,7 +137,7 @@ export function LoginPage() {
             </div>
           )}
 
-          {/* Error Banner */}
+          {/* Error banner (login errors + expired session notices) */}
           {error && (
             <div className="auth-alert error" role="alert">
               <AlertCircle size={18} />
@@ -116,7 +145,7 @@ export function LoginPage() {
                 <span>{error}</span>
                 {isUnconfirmed && (
                   <Link
-                    to={`/confirm-email?email=${encodeURIComponent(email)}`}
+                    to={`/confirm-email?email=${encodeURIComponent(email.trim())}`}
                     className="auth-alert-action"
                   >
                     {t(D.auth.verifyAccountBtn)} &larr;
@@ -145,19 +174,29 @@ export function LoginPage() {
           <form className="auth-form" onSubmit={handleSubmit} noValidate>
             <div className="form-group">
               <label htmlFor="login-email">{t(D.auth.email)}</label>
-              <div className="input-wrap">
+              <div className={`input-wrap${emailError ? ' invalid' : ''}`}>
                 <Mail size={18} className="input-icon" />
                 <input
                   id="login-email"
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: '' }));
+                  }}
                   placeholder="name@example.com"
                   required
                   autoComplete="email"
                   dir="ltr"
+                  aria-invalid={Boolean(emailError)}
+                  aria-describedby={emailError ? 'login-email-error' : undefined}
                 />
               </div>
+              {emailError && (
+                <small id="login-email-error" className="field-error">
+                  {emailError}
+                </small>
+              )}
             </div>
 
             <div className="form-group">
@@ -167,17 +206,22 @@ export function LoginPage() {
                   {t(D.auth.forgotLink)}
                 </Link>
               </div>
-              <div className="input-wrap">
+              <div className={`input-wrap${passwordError ? ' invalid' : ''}`}>
                 <Lock size={18} className="input-icon" />
                 <input
                   id="login-password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: '' }));
+                  }}
                   placeholder="••••••••"
                   required
                   autoComplete="current-password"
                   dir="ltr"
+                  aria-invalid={Boolean(passwordError)}
+                  aria-describedby={passwordError ? 'login-password-error' : undefined}
                 />
                 <button
                   type="button"
@@ -188,6 +232,11 @@ export function LoginPage() {
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
+              {passwordError && (
+                <small id="login-password-error" className="field-error">
+                  {passwordError}
+                </small>
+              )}
             </div>
 
             <div className="form-group-inline">
