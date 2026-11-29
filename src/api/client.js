@@ -1,21 +1,66 @@
 /**
  * API Client & Token Management for SFNE System
  * Backend: https://sfeg-system.runasp.net
+ *
+ * Requests go to the same origin by default (`/api/...`, `/Account/...`).
+ * The dev server, `vite preview`, Vercel and Netlify proxy those paths to the
+ * backend, which avoids relying on backend CORS support.
+ *
+ * Set `VITE_API_BASE=https://sfeg-system.runasp.net` to call the backend
+ * directly instead (only works when the backend sends CORS headers).
  */
 
-export const API_BASE = 'https://sfeg-system.runasp.net';
+const ENV_BASE =
+  typeof import.meta !== 'undefined' && import.meta.env
+    ? import.meta.env.VITE_API_BASE
+    : '';
+
+export const API_BASE = (ENV_BASE || '').replace(/\/$/, '');
+
+/**
+ * Absolute backend origin. Used for full-page OAuth navigations, where the
+ * backend must set its correlation cookie on its own domain (proxying the
+ * redirect would move that cookie to the website domain and break the flow).
+ */
+export const BACKEND_ORIGIN = (ENV_BASE || 'https://sfeg-system.runasp.net').replace(/\/$/, '');
 
 const STORAGE_KEYS = {
   TOKEN: 'sfne_access_token',
   REFRESH_TOKEN: 'sfne_refresh_token',
   USER: 'sfne_user',
+  REMEMBER: 'sfne_remember_me',
 };
+
+// Auth routes that must never trigger the automatic refresh/retry logic.
+const NO_REFRESH_ENDPOINTS = [
+  '/login',
+  '/register',
+  '/confirm-email',
+  '/resend-confirm-email',
+  '/resend-change-password',
+  '/reset-password',
+  '/refresh-token',
+  '/revoke-refresh-token',
+  '/logout',
+  '/google-callback',
+];
+
+const isBrowser = typeof window !== 'undefined';
 
 // ======================== Storage Helpers ========================
 
+export function getStoredRememberMe() {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.REMEMBER) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
 export function getStoredAccessToken() {
   try {
-    return localStorage.getItem(STORAGE_KEYS.TOKEN);
+    // Check both storages — the user might have changed "remember me" preference.
+    return localStorage.getItem(STORAGE_KEYS.TOKEN) || sessionStorage.getItem(STORAGE_KEYS.TOKEN);
   } catch {
     return null;
   }
@@ -23,7 +68,10 @@ export function getStoredAccessToken() {
 
 export function getStoredRefreshToken() {
   try {
-    return localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN);
+    return (
+      localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN) ||
+      sessionStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN)
+    );
   } catch {
     return null;
   }
@@ -31,18 +79,39 @@ export function getStoredRefreshToken() {
 
 export function getStoredUser() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.USER);
+    const raw =
+      localStorage.getItem(STORAGE_KEYS.USER) || sessionStorage.getItem(STORAGE_KEYS.USER);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 }
 
-export function setStoredSession(token, refreshToken, user = null) {
+/**
+ * Save session tokens and user to storage.
+ * @param {string} token - Access token
+ * @param {string} refreshToken - Refresh token
+ * @param {object|null} user - User object. When omitted the existing cached user is kept.
+ * @param {boolean} rememberMe - true → localStorage (persists), false → sessionStorage (tab only)
+ */
+export function setStoredSession(token, refreshToken, user = null, rememberMe = getStoredRememberMe()) {
   try {
-    if (token) localStorage.setItem(STORAGE_KEYS.TOKEN, token);
-    if (refreshToken) localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, refreshToken);
-    if (user) localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
+    const existingUser = user || getStoredUser();
+    const target = rememberMe ? localStorage : sessionStorage;
+    const other = rememberMe ? sessionStorage : localStorage;
+
+    localStorage.setItem(STORAGE_KEYS.REMEMBER, rememberMe ? 'true' : 'false');
+
+    // Avoid stale tokens lingering in the other storage.
+    [target, other].forEach((storage) => {
+      storage.removeItem(STORAGE_KEYS.TOKEN);
+      storage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+      storage.removeItem(STORAGE_KEYS.USER);
+    });
+
+    if (token) target.setItem(STORAGE_KEYS.TOKEN, token);
+    if (refreshToken) target.setItem(STORAGE_KEYS.REFRESH_TOKEN, refreshToken);
+    if (existingUser) target.setItem(STORAGE_KEYS.USER, JSON.stringify(existingUser));
   } catch (err) {
     console.error('Failed to save session to storage:', err);
   }
@@ -50,9 +119,12 @@ export function setStoredSession(token, refreshToken, user = null) {
 
 export function clearStoredSession() {
   try {
-    localStorage.removeItem(STORAGE_KEYS.TOKEN);
-    localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
-    localStorage.removeItem(STORAGE_KEYS.USER);
+    [localStorage, sessionStorage].forEach((storage) => {
+      storage.removeItem(STORAGE_KEYS.TOKEN);
+      storage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+      storage.removeItem(STORAGE_KEYS.USER);
+    });
+    localStorage.removeItem(STORAGE_KEYS.REMEMBER);
   } catch (err) {
     console.error('Failed to clear session:', err);
   }
@@ -66,8 +138,9 @@ export function parseJwt(token) {
     const base64Url = token.split('.')[1];
     if (!base64Url) return null;
     const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
     const jsonPayload = decodeURIComponent(
-      atob(base64)
+      atob(padded)
         .split('')
         .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
         .join('')
@@ -81,11 +154,11 @@ export function parseJwt(token) {
 export function isTokenExpired(token) {
   const payload = parseJwt(token);
   if (!payload || !payload.exp) return false;
-  // Expired if current time > expiration time minus 30 seconds buffer
-  return Date.now() >= (payload.exp * 1000 - 30000);
+  // Treat the token as expired 30 seconds before its real expiry.
+  return Date.now() >= payload.exp * 1000 - 30000;
 }
 
-// ======================== API Fetch Wrapper ========================
+// ======================== Refresh Coordination ========================
 
 let isRefreshing = false;
 let refreshSubscribers = [];
@@ -94,103 +167,152 @@ function subscribeTokenRefresh(cb) {
   refreshSubscribers.push(cb);
 }
 
-function onRefreshed(newToken) {
-  refreshSubscribers.forEach((cb) => cb(newToken));
+function onRefreshed(result) {
+  refreshSubscribers.forEach((cb) => cb(result));
   refreshSubscribers = [];
 }
 
+function extractTokens(data) {
+  const body = data || {};
+  const obj = body.object || body.data || body;
+
+  return {
+    token: obj?.token || obj?.accessToken || obj?.jwtToken || body.token || '',
+    refreshToken: obj?.refreshToken || body.refreshToken || '',
+    user: obj?.user || obj?.account || body.user || null,
+  };
+}
+
+async function performTokenRefresh() {
+  const oldToken = getStoredAccessToken();
+  const oldRefreshToken = getStoredRefreshToken();
+
+  if (!oldToken || !oldRefreshToken) {
+    return { ok: false, reason: 'missing-tokens' };
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/Author/refresh-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ token: oldToken, refreshToken: oldRefreshToken }),
+    });
+
+    const data = await res.json().catch(() => null);
+    const { token, refreshToken, user } = extractTokens(data);
+
+    if (res.ok && data && data.isSuccess !== false && token) {
+      const rememberMe = getStoredRememberMe();
+      const nextUser = user || getStoredUser();
+      setStoredSession(token, refreshToken || oldRefreshToken, nextUser, rememberMe);
+
+      const detail = {
+        token,
+        refreshToken: refreshToken || oldRefreshToken,
+        user: nextUser,
+      };
+      if (isBrowser) {
+        window.dispatchEvent(new CustomEvent('sfne:tokens-refreshed', { detail }));
+      }
+      return { ok: true, ...detail };
+    }
+
+    return { ok: false, reason: data?.message || 'refresh-rejected', status: res.status };
+  } catch (error) {
+    return { ok: false, reason: error?.message || 'refresh-network-error' };
+  }
+}
+
+function expireSession(reason) {
+  clearStoredSession();
+  if (isBrowser) {
+    window.dispatchEvent(
+      new CustomEvent('sfne:session-expired', { detail: { reason: reason || 'refresh-failed' } })
+    );
+  }
+}
+
+// ======================== API Fetch Wrapper ========================
+
+function shouldTryRefresh(endpoint) {
+  return !NO_REFRESH_ENDPOINTS.some((path) => endpoint.includes(path));
+}
+
 /**
- * Execute HTTP requests with auto-Bearer and auto-refresh on 401
+ * Execute HTTP requests with automatic Bearer token and 401 refresh/retry.
  */
 export async function apiFetch(endpoint, options = {}) {
+  const { _retry, ...fetchOptions } = options;
   const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
-  const headers = new Headers(options.headers || {});
+  const headers = new Headers(fetchOptions.headers || {});
 
-  // Add Authorization header if available
   let token = getStoredAccessToken();
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  // Set default Content-Type for JSON (unless it's FormData)
-  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  const isFormData =
+    typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
   if (!isFormData && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
+  if (!headers.has('Accept')) headers.set('Accept', 'application/json');
 
-  const config = {
-    ...options,
-    headers,
-  };
+  const config = { ...fetchOptions, headers };
 
   try {
     let response = await fetch(url, config);
 
-    // If 401 Unauthorized and not already refreshing, attempt token refresh
-    if (response.status === 401 && !options._retry && !endpoint.includes('/refresh-token') && !endpoint.includes('/login')) {
+    if (
+      response.status === 401 &&
+      !_retry &&
+      token &&
+      shouldTryRefresh(endpoint)
+    ) {
       const refreshToken = getStoredRefreshToken();
 
-      if (!refreshToken || !token) {
-        clearStoredSession();
+      if (!refreshToken) {
+        expireSession('missing-refresh-token');
         return parseResponse(response);
       }
 
+      // Queue concurrent requests behind a single refresh call.
       if (isRefreshing) {
-        // Wait for active refresh to finish
-        return new Promise((resolve, reject) => {
-          subscribeTokenRefresh(async (newToken) => {
-            if (!newToken) {
+        return new Promise((resolve) => {
+          subscribeTokenRefresh(async (result) => {
+            if (!result?.ok || !result.token) {
               resolve(parseResponse(response));
               return;
             }
             try {
-              headers.set('Authorization', `Bearer ${newToken}`);
-              const retryRes = await fetch(url, { ...config, headers, _retry: true });
+              headers.set('Authorization', `Bearer ${result.token}`);
+              const retryRes = await fetch(url, { ...config, headers });
               resolve(parseResponse(retryRes));
-            } catch (err) {
-              reject(err);
+            } catch (error) {
+              resolve({
+                isSuccess: false,
+                message: error.message || 'NetworkError',
+                errors: [error.message || 'Network request failed.'],
+                status: 0,
+              });
             }
           });
         });
       }
 
       isRefreshing = true;
-      try {
-        const refreshRes = await fetch(`${API_BASE}/api/Author/refresh-token`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token, refreshToken }),
-        });
+      const result = await performTokenRefresh();
+      isRefreshing = false;
+      onRefreshed(result);
 
-        const refreshData = await refreshRes.json().catch(() => null);
-
-        if (refreshRes.ok && refreshData?.isSuccess && refreshData?.object) {
-          const newToken = refreshData.object.token || refreshData.object.accessToken;
-          const newRefreshToken = refreshData.object.refreshToken || refreshToken;
-
-          setStoredSession(newToken, newRefreshToken);
-          onRefreshed(newToken);
-          isRefreshing = false;
-
-          // Retry initial request
-          headers.set('Authorization', `Bearer ${newToken}`);
-          const retryRes = await fetch(url, { ...config, headers, _retry: true });
-          return parseResponse(retryRes);
-        } else {
-          // Refresh failed or expired
-          isRefreshing = false;
-          onRefreshed(null);
-          clearStoredSession();
-          window.dispatchEvent(new CustomEvent('sfne:session-expired'));
-          return parseResponse(response);
-        }
-      } catch (refreshErr) {
-        isRefreshing = false;
-        onRefreshed(null);
-        clearStoredSession();
-        window.dispatchEvent(new CustomEvent('sfne:session-expired'));
-        return parseResponse(response);
+      if (result.ok) {
+        headers.set('Authorization', `Bearer ${result.token}`);
+        const retryRes = await fetch(url, { ...config, headers });
+        return parseResponse(retryRes);
       }
+
+      expireSession(result.reason);
+      return parseResponse(response);
     }
 
     return parseResponse(response);
@@ -204,6 +326,19 @@ export async function apiFetch(endpoint, options = {}) {
   }
 }
 
+function normalizeErrorList(errors) {
+  if (!errors) return [];
+  if (Array.isArray(errors)) return errors.map(String).filter(Boolean);
+  if (typeof errors === 'string') return [errors];
+  if (typeof errors === 'object') {
+    return Object.values(errors)
+      .flat()
+      .map(String)
+      .filter(Boolean);
+  }
+  return [];
+}
+
 async function parseResponse(response) {
   const status = response.status;
   const text = await response.text();
@@ -215,13 +350,53 @@ async function parseResponse(response) {
     json = null;
   }
 
+  // Captain endpoints may return bare JSON (a string application ID on apply,
+  // or a plain status object) instead of the app envelope. Treat successful
+  // bare JSON as the response object; error responses and envelopes below are
+  // handled exactly as before.
+  const isEnvelope =
+    json &&
+    typeof json === 'object' &&
+    !Array.isArray(json) &&
+    (Object.prototype.hasOwnProperty.call(json, 'isSuccess') ||
+      Object.prototype.hasOwnProperty.call(json, 'object'));
+
+  if (response.ok && json !== null && json !== undefined && !isEnvelope) {
+    return {
+      status,
+      isSuccess: true,
+      message: 'Success',
+      object: json,
+      errors: [],
+      totalCount: null,
+      raw: json,
+    };
+  }
+
   if (json && typeof json === 'object') {
+    // ASP.NET ProblemDetails ({ type, title, status, detail, instance }) has no
+    // `message`/`errors`. Keep its text instead of dropping it. Envelope
+    // responses keep behaving exactly as before.
+    const hasEnvelopeFields =
+      json.message !== undefined ||
+      json.errors !== undefined ||
+      json.isSuccess !== undefined ||
+      json.object !== undefined ||
+      json.totalCount !== undefined;
+    const problemText =
+      !hasEnvelopeFields && (json.detail || json.title)
+        ? String(json.detail || json.title)
+        : '';
+
     return {
       status,
       isSuccess: json.isSuccess !== undefined ? json.isSuccess : response.ok,
-      message: json.message || (response.ok ? 'Success' : `Error ${status}`),
+      message:
+        json.message ||
+        problemText ||
+        (response.ok ? 'Success' : `Error ${status}`),
       object: json.object !== undefined ? json.object : null,
-      errors: Array.isArray(json.errors) ? json.errors : (json.errors ? [json.errors] : []),
+      errors: problemText ? [problemText] : normalizeErrorList(json.errors),
       totalCount: json.totalCount ?? null,
       raw: json,
     };

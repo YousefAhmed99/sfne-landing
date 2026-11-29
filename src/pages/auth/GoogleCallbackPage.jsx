@@ -1,10 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react';
+import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { useAuth, useT } from '../../ctx';
 import { D } from '../../data';
 import { authApi } from '../../api/auth';
+import { getErrorMessage } from '../../api/errorHandler';
 import { GoogleIcon } from './LoginPage';
+
+function readPostLoginRedirect() {
+  try {
+    const value = sessionStorage.getItem('sfne_post_login_redirect');
+    sessionStorage.removeItem('sfne_post_login_redirect');
+    return value && value.startsWith('/') ? value : '/';
+  } catch {
+    return '/';
+  }
+}
 
 export function GoogleCallbackPage() {
   const t = useT();
@@ -14,81 +25,91 @@ export function GoogleCallbackPage() {
 
   const [status, setStatus] = useState('loading'); // 'loading' | 'success' | 'error'
   const [errorMessage, setErrorMessage] = useState('');
+  const processed = useRef(false);
 
   useEffect(() => {
+    if (processed.current) return;
+    processed.current = true;
+
+    async function finishLogin(token, refreshToken, returnedUser) {
+      saveSession(token, refreshToken, returnedUser || null, true);
+      await loadProfile().catch(() => {});
+      setStatus('success');
+      const destination = readPostLoginRedirect();
+      setTimeout(() => navigate(destination, { replace: true }), 1200);
+    }
+
     async function processOAuthCallback() {
       try {
         const searchParams = new URLSearchParams(location.search);
         const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
+        const get = (key) => searchParams.get(key) || hashParams.get(key);
 
-        // Check for error in query or hash
-        const error = searchParams.get('error') || hashParams.get('error');
-        if (error) {
+        // 1. Error returned by the backend / Google
+        const oauthError = get('error');
+        if (oauthError) {
           setStatus('error');
           setErrorMessage(
-            searchParams.get('error_description') ||
-            searchParams.get('message') ||
-            (document.documentElement.lang === 'ar'
-              ? 'فشلت عملية المصادقة عبر Google. يرجى المحاولة مجدداً.'
-              : 'Google authentication failed. Please try again.')
+            get('error_description') ||
+              get('message') ||
+              (document.documentElement.lang === 'ar'
+                ? D.auth.googleErrorDesc[0]
+                : D.auth.googleErrorDesc[1])
           );
           return;
         }
 
-        // Check for tokens directly passed in query or hash
-        const token =
-          searchParams.get('token') ||
-          searchParams.get('accessToken') ||
-          hashParams.get('token') ||
-          hashParams.get('accessToken');
-
-        const refreshToken =
-          searchParams.get('refreshToken') || hashParams.get('refreshToken') || '';
+        // 2. Tokens placed in the query string or hash fragment
+        const token = get('token') || get('accessToken') || get('jwtToken');
+        const refreshToken = get('refreshToken') || '';
 
         if (token) {
-          saveSession(token, refreshToken);
-          await loadProfile().catch(() => {});
-          setStatus('success');
-          setTimeout(() => {
-            navigate('/', { replace: true });
-          }, 1500);
+          await finishLogin(token, refreshToken);
           return;
         }
 
-        // If backend callback needs to be triggered
-        const res = await authApi.googleCallback(window.location.href);
+        // 3. Backend OAuth callback flow (when this page is the redirect URI)
+        const code = get('code');
+        const state = get('state');
 
-        if (res.isSuccess && res.object) {
-          const accToken = res.object.token || res.object.accessToken;
-          const refToken = res.object.refreshToken || '';
-          saveSession(accToken, refToken, {
-            userId: res.object.userId || res.object.id,
-            email: res.object.email || '',
-            userName: res.object.userName || '',
-          });
-          await loadProfile().catch(() => {});
-          setStatus('success');
-          setTimeout(() => {
-            navigate('/', { replace: true });
-          }, 1500);
-        } else {
-          setStatus('error');
-          setErrorMessage(
-            res.errors?.[0] ||
-            res.message ||
-            (document.documentElement.lang === 'ar'
-              ? 'تعذر التحقق من تسجيل الدخول عبر Google.'
-              : 'Unable to verify Google sign-in.')
+        if (code) {
+          const res = await authApi.googleCallback(
+            `${window.location.origin}/auth/google-callback`,
+            { code, state }
           );
+
+          if (res.isSuccess) {
+            const obj = res.object || {};
+            const accToken = obj.token || obj.accessToken || obj.jwtToken;
+            const refToken = obj.refreshToken || '';
+            if (accToken) {
+              await finishLogin(accToken, refToken, obj.user || obj);
+              return;
+            }
+          }
+
+          const lang = document.documentElement.lang || 'ar';
+          setStatus('error');
+          setErrorMessage(getErrorMessage(res, lang));
+          return;
         }
+
+        // 4. Nothing usable in the URL
+        setStatus('error');
+        setErrorMessage(
+          document.documentElement.lang === 'ar'
+            ? 'لم يتم استلام بيانات الدخول من Google. يرجى المحاولة مرة أخرى.'
+            : 'No sign-in data was returned from Google. Please try again.'
+        );
       } catch (err) {
         setStatus('error');
-        setErrorMessage(err.message || 'An unexpected error occurred during Google sign-in.');
+        setErrorMessage(err.message || t(D.auth.googleErrorDesc));
       }
     }
 
     processOAuthCallback();
-  }, [location, saveSession, loadProfile, navigate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="auth-page">
@@ -99,7 +120,7 @@ export function GoogleCallbackPage() {
           </div>
 
           {status === 'loading' && (
-            <div className="callback-state">
+            <div className="callback-state" role="status" aria-live="polite">
               <span className="page-spinner" />
               <h3>{t(D.auth.googleLoading)}</h3>
               <p className="muted">{t(D.auth.loginSub)}</p>
@@ -107,16 +128,16 @@ export function GoogleCallbackPage() {
           )}
 
           {status === 'success' && (
-            <div className="callback-state success">
+            <div className="callback-state success" role="status" aria-live="polite">
               <CheckCircle2 size={36} className="text-success" />
               <h3>{t(D.auth.googleSuccess)}</h3>
             </div>
           )}
 
           {status === 'error' && (
-            <div className="callback-state error">
+            <div className="callback-state error" role="alert">
               <AlertCircle size={36} className="text-danger" />
-              <h3>{t(['خطأ في تسجيل الدخول', 'Sign-in Failed'])}</h3>
+              <h3>{t(D.auth.googleErrorTitle)}</h3>
               <p className="auth-error-desc">{errorMessage}</p>
               <div className="callback-actions">
                 <Link to="/login" className="btn accent lg">

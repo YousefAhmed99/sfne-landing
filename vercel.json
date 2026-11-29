@@ -1,1 +1,7 @@
-{ "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }] }
+{
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://sfeg-system.runasp.net/api/:path*" },
+    { "source": "/Account/:path*", "destination": "https://sfeg-system.runasp.net/Account/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

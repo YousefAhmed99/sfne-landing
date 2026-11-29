@@ -3,7 +3,12 @@
  * Integrates all SFNE Authentication & Account Endpoints
  */
 
-import { apiFetch, API_BASE, getStoredAccessToken, getStoredRefreshToken } from './client';
+import {
+  apiFetch,
+  BACKEND_ORIGIN,
+  getStoredAccessToken,
+  getStoredRefreshToken,
+} from './client';
 
 export const authApi = {
   /**
@@ -23,16 +28,28 @@ export const authApi = {
    */
   getGoogleLoginUrl(returnUrl) {
     const finalReturnUrl = returnUrl || `${window.location.origin}/auth/google-callback`;
-    return `${API_BASE}/api/Author/login-google?returnUrl=${encodeURIComponent(finalReturnUrl)}`;
+    // Full-page navigation (not fetch): the backend sets its OAuth correlation
+    // cookie here, so it must be reached on its own origin rather than the proxy.
+    return `${BACKEND_ORIGIN}/api/Author/login-google?returnUrl=${encodeURIComponent(finalReturnUrl)}`;
   },
 
   /**
    * 3. Google Callback API
    * GET /api/Author/google-callback?returnUrl=...
+   *
+   * Some deployments use this endpoint as the Google OAuth redirect URI,
+   * in which case the caller must forward the `code` and `state` values.
    */
-  async googleCallback(returnUrl) {
-    const query = returnUrl ? `?returnUrl=${encodeURIComponent(returnUrl)}` : '';
-    return apiFetch(`/api/Author/google-callback${query}`, {
+  async googleCallback(returnUrl, params = {}) {
+    const query = new URLSearchParams();
+    if (returnUrl) query.set('returnUrl', returnUrl);
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') {
+        query.set(key, value);
+      }
+    });
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return apiFetch(`/api/Author/google-callback${suffix}`, {
       method: 'GET',
     });
   },

@@ -1,10 +1,10 @@
-import { useState, useEffect, useContext } from 'react'
-import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link } from 'react-router-dom'
-import { Dumbbell, Leaf, Moon, Sun, Globe, Menu, X, Check, Star, ShieldCheck, HeartPulse, UserCheck, Salad, Building2, Utensils, Stethoscope, Plus, Mail, Phone, MapPin, ArrowUpRight, Headset, Droplets, Send, ChevronLeft, ChevronRight, Quote, ZoomIn, UserPlus, Target, ClipboardCheck, Trophy, Sparkles, Activity, CheckCircle2, Lock, RefreshCw, Zap, User as UserIcon, LogOut } from 'lucide-react'
+import { useState, useEffect, useContext, useRef } from 'react'
+import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link, Navigate } from 'react-router-dom'
+import { Dumbbell, Leaf, Moon, Sun, Globe, Menu, X, Check, Star, ShieldCheck, HeartPulse, UserCheck, Salad, Building2, Utensils, Stethoscope, Plus, Mail, Phone, MapPin, ArrowUpRight, Droplets, ChevronLeft, ChevronRight, Quote, ZoomIn, UserPlus, Target, ClipboardCheck, Trophy, Sparkles, Activity, CheckCircle2, Lock, RefreshCw, Zap, User as UserIcon, LogOut } from 'lucide-react'
 import { D, img } from './data'
 import { Ctx, Auth, useT, useAuth } from './ctx'
 import { AuthProvider } from './context/AuthContext'
-import { Article, NotFound, LoginPage, RegisterPage, ConfirmEmailPage, ForgotPasswordPage, ResetPasswordPage, GoogleCallbackPage, ProfilePage } from './pages'
+import { Article, NotFound, LoginPage, RegisterPage, ConfirmEmailPage, ForgotPasswordPage, ResetPasswordPage, GoogleCallbackPage, ProfilePage, CaptainApplyPage, CaptainStatusPage, CaptainMyApplicationPage, CaptainResubmitPage } from './pages'
 
 const Logo = () => <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.57 14.86L22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43L16.29 22l2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43L22 16.29z" /></svg>
 const Rich = ({ s }) => s.split('*').map((p, i) => (i % 2 ? <em key={i} className="ac">{p}</em> : p))
@@ -26,10 +26,16 @@ function Header({ lang, setLang, dark, setDark, open }) {
   const t = useT(); const { pathname } = useLocation(); const [menu, setMenu] = useState(false); const [act, setAct] = useState('hero')
   const { user, isAuthenticated, logout } = useAuth()
   const [userDropdown, setUserDropdown] = useState(false)
+  const nav = useNavigate()
 
   useEffect(() => {
     const f = () => { let cur = 'hero'; for (const [id] of D.nav) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top <= 150) cur = id } setAct(cur) }
     f(); addEventListener('scroll', f, { passive: true }); return () => removeEventListener('scroll', f)
+  }, [pathname])
+
+  useEffect(() => {
+    setUserDropdown(false)
+    setMenu(false)
   }, [pathname])
 
   return (
@@ -79,9 +85,10 @@ function Header({ lang, setLang, dark, setDark, open }) {
                       </Link>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={async () => {
                           setUserDropdown(false);
-                          logout();
+                          await logout();
+                          nav('/', { replace: true });
                         }}
                       >
                         <LogOut size={14} />
@@ -108,7 +115,7 @@ function Header({ lang, setLang, dark, setDark, open }) {
               {isAuthenticated ? (
                 <>
                   <Link to="/profile" className="btn ghost sm" onClick={() => setMenu(false)}>{t(D.auth.myProfile)}</Link>
-                  <button className="btn accent sm" onClick={() => { setMenu(false); logout(); }}>{t(D.auth.logoutBtn)}</button>
+                  <button className="btn accent sm" onClick={async () => { setMenu(false); await logout(); nav('/', { replace: true }); }}>{t(D.auth.logoutBtn)}</button>
                 </>
               ) : (
                 <>
@@ -526,14 +533,14 @@ function Pricing({ open }) {
   const cur = t(['ج.م', 'EGP']); const per = yr ? t(['/ سنوياً', '/ year']) : t(['/ شهرياً', '/ month'])
   return (
     <section id="pricing" className="sec price-s"><div className="wrap"><Head k="pricing" />
-      <div className="switch"><button className={!yr ? 'on' : ''} onClick={() => setYr(false)}>{t(D.ui.monthly)}</button><button className={yr ? 'on' : ''} onClick={() => setYr(true)}>{t(D.ui.yearly)}</button></div>
+      <div className="price-toggle"><div className="switch"><button className={!yr ? 'on' : ''} onClick={() => setYr(false)}>{t(D.ui.monthly)}</button><button className={yr ? 'on' : ''} onClick={() => setYr(true)}>{t(D.ui.yearly)}</button></div></div>
       <div className="plans">{D.plans.map((p, k) => (
         <article key={k} className={'plan' + (p.hot ? ' hot' : '') + (sel === k ? ' sel' : '')} onClick={() => setSel(k)}>
           {p.hot && <span className="badge">{t(D.ui.popular)}</span>}
           {yr && p.p && <span className="save">-20%</span>}
           <h3>{t(p.n)}</h3><p className="muted">{t(p.d)}</p>
           <div className="price">{p.p ? <><b>{price(p.p)}</b> <span>{cur} {per}</span></> : <b>{t(p.free)}</b>}</div>
-          <ul>{p.f.map((f, j) => <li key={j}><Check size={16} />{t(f)}</li>)}</ul>
+          <ul>{p.f.map((f, j) => <li key={j}><span className="plan-check"><Check size={13} strokeWidth={3} /></span>{t(f)}</li>)}</ul>
           {p.link ? <a className="btn ghost" href="#contact" onClick={(e) => e.stopPropagation()}>{t(p.b)}</a> : <button className={'btn ' + (p.hot ? 'accent' : 'ghost')} onClick={(e) => { e.stopPropagation(); open('signup') }}>{t(p.b)}</button>}
         </article>))}</div>
     </div></section>
@@ -563,11 +570,50 @@ function Gallery() {
 }
 
 function Testimonials() {
-  const t = useT(); const lang = useContext(Ctx); const cards = [...D.testi, ...D.testi]
+  const t = useT(); const lang = useContext(Ctx)
+  const trackRef = useRef(null); const xRef = useRef(0); const pausedRef = useRef(false); const resumeRef = useRef(0)
+  const cards = [...D.testi, ...D.testi]
+  useEffect(() => {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+    xRef.current = -1
+    let id
+    const step = () => {
+      const el = trackRef.current
+      if (el && !reduce) {
+        const half = el.scrollWidth / 2
+        if (half > 1 && !pausedRef.current) {
+          xRef.current += lang === 'ar' ? 0.45 : -0.45
+          if (xRef.current <= -half) xRef.current += half
+          if (xRef.current >= 0) xRef.current -= half
+        }
+        el.style.transform = `translate3d(${xRef.current}px,0,0)`
+      }
+      id = requestAnimationFrame(step)
+    }
+    id = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(id)
+  }, [lang])
+  const pauseTemp = () => {
+    pausedRef.current = true
+    clearTimeout(resumeRef.current)
+    resumeRef.current = setTimeout(() => { pausedRef.current = false }, 2800)
+  }
+  const nudge = (dir) => {
+    const el = trackRef.current
+    if (!el) return
+    const card = el.querySelector('.t-card')
+    const w = (card?.getBoundingClientRect().width || 340) + 18
+    const half = el.scrollWidth / 2
+    xRef.current += dir * w
+    if (xRef.current <= -half) xRef.current += half
+    if (xRef.current >= 0) xRef.current -= half
+    el.style.transform = `translate3d(${xRef.current}px,0,0)`
+    pauseTemp()
+  }
   return (
     <section id="testimonials" className="sec testi-s"><div className="wrap"><Head k="testi" /></div>
-      <div className="t-marq" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-        <div className="t-track">{cards.map(([ph, m, tx, n, r], k) => (
+      <div className="t-marq" dir="ltr" onMouseEnter={() => { pausedRef.current = true }} onMouseLeave={() => { pausedRef.current = false }}>
+        <div className="t-track" ref={trackRef}>{cards.map(([ph, m, tx, n, r], k) => (
           <figure key={k} className="t-card">
             <Quote className="qi" size={32} />
             <div className="t-top">
@@ -581,19 +627,165 @@ function Testimonials() {
             </div>
           </figure>))}</div>
       </div>
+      <div className="t-nav" dir="ltr">
+        <button type="button" className="t-arrow" aria-label={t(['السابق', 'Previous'])} onClick={() => nudge(1)}><ChevronLeft size={20} /></button>
+        <button type="button" className="t-arrow" aria-label={t(['التالي', 'Next'])} onClick={() => nudge(-1)}><ChevronRight size={20} /></button>
+      </div>
       <div className="marquee" dir="ltr"><div>{[...D.partners, ...D.partners].map((p, k) => <span key={k}><Dumbbell size={16} />{p}</span>)}</div></div>
     </section>
   )
 }
 
 function Blog() {
-  const t = useT(); const [f, ...rest] = D.blog
-  const Meta = ({ b }) => <div className="meta"><span className="chip">{t(b.cat)}</span><small>{b.min} {t(D.ui.min)}</small></div>
+  const t = useT(); const lang = useContext(Ctx)
+  const [front, setFront] = useState(0)
+  const [leaving, setLeaving] = useState(null)
+  const [exitDir, setExitDir] = useState(1)
+  const [snap, setSnap] = useState(false)
+  const busy = useRef(false)
+  const swipe = useRef({ x: 0, y: 0, on: false, horizontal: false, captured: false })
+  const swiped = useRef(false)
+  const timer = useRef(null)
+  const swipeTimer = useRef(null)
+  const frames = useRef([])
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current)
+    if (swipeTimer.current) clearTimeout(swipeTimer.current)
+    frames.current.forEach(cancelAnimationFrame)
+  }, [])
+
+  const counter = t(D.blogUi.counter).replace('%1', front + 1).replace('%2', D.blog.length)
+  const announcement = t(D.blogUi.announce).replace('%1', counter).replace('%2', t(D.blog[front].t))
+
+  const move = (target, direction) => {
+    if (busy.current || target === front) return
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduced) {
+      setSnap(true); setFront(target)
+      frames.current.push(requestAnimationFrame(() => setSnap(false)))
+      return
+    }
+    busy.current = true
+    setExitDir(direction)
+    setLeaving(front)
+    setFront(target)
+    timer.current = setTimeout(() => {
+      setSnap(true)
+      setLeaving(null)
+      busy.current = false
+      frames.current.push(requestAnimationFrame(() => setSnap(false)))
+    }, 400)
+  }
+
+  const step = (n) => {
+    const target = (front + n + D.blog.length) % D.blog.length
+    move(target, n === 1 ? 1 : -1)
+  }
+
+  const jump = (target) => {
+    const forward = (target - front + D.blog.length) % D.blog.length
+    move(target, forward === D.blog.length - 1 ? -1 : 1)
+  }
+
+  const onKey = (e) => {
+    const nextKey = lang === 'ar' ? 'ArrowLeft' : 'ArrowRight'
+    const prevKey = lang === 'ar' ? 'ArrowRight' : 'ArrowLeft'
+    if (e.key === nextKey) { e.preventDefault(); step(1) }
+    else if (e.key === prevKey) { e.preventDefault(); step(-1) }
+    else if (e.key === 'Home') { e.preventDefault(); jump(0) }
+    else if (e.key === 'End') { e.preventDefault(); jump(D.blog.length - 1) }
+  }
+
+  const onDown = (e) => {
+    if (e.button && e.button !== 0) return
+    swipe.current = { x: e.clientX, y: e.clientY, on: true, horizontal: false, captured: false }
+  }
+  const onMove = (e) => {
+    const s = swipe.current
+    if (!s.on) return
+    const dx = e.clientX - s.x; const dy = e.clientY - s.y
+    if (!s.horizontal && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+      s.horizontal = true
+      try { e.currentTarget.setPointerCapture(e.pointerId); s.captured = true } catch { /* pointer capture is best-effort */ }
+    }
+    if (s.horizontal && e.cancelable) e.preventDefault()
+  }
+  const onUp = (e) => {
+    const s = swipe.current
+    if (!s.on) return
+    const dx = e.clientX - s.x
+    s.on = false
+    if (s.captured) {
+      try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { /* pointer capture is best-effort */ }
+      s.captured = false
+    }
+    if (s.horizontal && Math.abs(dx) >= 50) {
+      swiped.current = true
+      const towardStart = lang === 'ar' ? dx > 0 : dx < 0
+      step(towardStart ? 1 : -1)
+      swipeTimer.current = setTimeout(() => { swiped.current = false }, 80)
+    }
+  }
+  const onCancel = () => { swipe.current.on = false }
+
   return (
     <section id="blog" className="sec blog-s"><div className="wrap"><Head k="blog" />
-      <div className="blog">
-        <article className="post big"><img src={img(f.img)} alt="" loading="lazy" /><div><Meta b={f} /><h3>{t(f.t)}</h3><p>{t(f.d)}</p><a className="more" href="/blog/0">{t(D.ui.read)}<ArrowUpRight size={16} /></a></div></article>
-        <div className="side">{rest.map((b, k) => <article key={k} className="post"><img className="thumb" src={img(b.img, 600)} alt="" loading="lazy" /><Meta b={b} /><h3>{t(b.t)}</h3><p>{t(b.d)}</p><a className="more" href={'/blog/' + (k + 1)}>{t(D.ui.read)}<ArrowUpRight size={16} /></a></article>)}</div>
+      <div className={'blog-carousel' + (snap ? ' is-snap' : '')} role="region" aria-roledescription="carousel" aria-label={t(D.blogUi.carousel)} tabIndex={0} onKeyDown={onKey}>
+        <div className="blog-deck">
+          {D.blog.map((b, k) => {
+            const layer = (k - front + D.blog.length) % D.blog.length
+            const isFront = layer === 0
+            const cls = ['blog-slide' + (isFront ? ' is-front' : '') + (layer > 2 ? ' is-hidden' : '')]
+            if (leaving === k) cls.push(exitDir === 1 ? ' is-exit-start' : ' is-exit-end')
+            return (
+              <article
+                key={k}
+                className={cls.join('')}
+                data-layer={layer > 2 ? 'hidden' : layer}
+                aria-hidden={!isFront}
+                inert={isFront ? undefined : ''}
+                onPointerDown={isFront ? onDown : undefined}
+                onPointerMove={isFront ? onMove : undefined}
+                onPointerUp={isFront ? onUp : undefined}
+                onPointerCancel={isFront ? onCancel : undefined}
+                onDragStart={(e) => e.preventDefault()}
+              >
+                <img className="blog-slide-media" src={img(b.img, 1000)} alt="" loading="lazy" draggable="false" />
+                <div className="blog-slide-body">
+                  <div className="meta"><span className="chip">{t(b.cat)}</span><small>{b.min} {t(D.ui.min)}</small></div>
+                  <h3>{t(b.t)}</h3>
+                  <p>{t(b.d)}</p>
+                  <a
+                    className="more"
+                    href={'/blog/' + k}
+                    tabIndex={isFront ? undefined : -1}
+                    onClick={(e) => { if (swiped.current) { e.preventDefault(); e.stopPropagation(); swiped.current = false } }}
+                  >
+                    {t(D.ui.read)}<ArrowUpRight size={16} className={lang === 'ar' ? 'flip' : undefined} />
+                  </a>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+        <div className="blog-controls">
+          <button type="button" className="blog-arrow" aria-label={t(D.blogUi.prev)} onClick={() => step(-1)}>
+            <ChevronLeft size={20} className={lang === 'ar' ? 'flip' : undefined} />
+          </button>
+          <span className="blog-count" aria-hidden="true">{counter}</span>
+          <button type="button" className="blog-arrow" aria-label={t(D.blogUi.next)} onClick={() => step(1)}>
+            <ChevronRight size={20} className={lang === 'ar' ? 'flip' : undefined} />
+          </button>
+        </div>
+        <div className="blog-dots" role="group" aria-label={t(D.blogUi.dots)}>
+          {D.blog.map((b, k) => {
+            const isCurrent = front === k
+            const label = t(D.blogUi.goTo).replace('%1', k + 1) + (isCurrent ? ' — ' + t(D.blogUi.current) : '')
+            return <button key={k} type="button" className="blog-dot" aria-label={label} aria-current={isCurrent ? 'true' : undefined} onClick={() => jump(k)} />
+          })}
+        </div>
+        <div className="blog-live" aria-live="polite" aria-atomic="true">{announcement}</div>
       </div>
     </div></section>
   )
@@ -616,13 +808,13 @@ function Faq() {
   return (
     <section id="faq" className="sec faq-s"><div className="wrap"><Head k="faq" />
       <div className="tabs">{keys.map((k, j) => <button key={k} className={cat === k ? 'on' : ''} onClick={() => setCat(k)}>{t(D.ui.faqTabs[j])}</button>)}</div>
-      <div className="faq-grid">
-        <div>{D.faq.map(([c, q, a], k) => (cat === 'all' || cat === c) && (
+      <div className="faq-list">
+        {D.faq.map(([c, q, a], k) => (cat === 'all' || cat === c) && (
           <div key={k} className={'qa' + (o === k ? ' open' : '')}>
             <button onClick={() => setO(o === k ? -1 : k)} aria-expanded={o === k}><span><em className="rb">{t(D.ui.roleBadge[c])}</em>{t(q)}</span><Plus size={18} /></button>
             <div className="ans"><p>{t(a)}</p></div>
-          </div>))}</div>
-        <aside className="support"><Headset size={28} /><h3>{t(D.ui.supT)}</h3><p>{t(D.ui.supD)}</p><a className="btn primary" href="mailto:support@sfne-fitai.com"><Send size={16} />{t(D.ui.supB)}</a></aside>
+          </div>
+        ))}
       </div>
     </div></section>
   )
@@ -678,6 +870,35 @@ function Home({ open }) {
   return <main><Hero open={open} /><About /><Features /><Services /><How /><Pricing open={open} /><Gallery /><Testimonials /><Blog /><AppBanner /><Faq /><Contact /></main>
 }
 
+function AuthLoading() {
+  return (
+    <div className="auth-page">
+      <div className="wrap center">
+        <span className="page-spinner" />
+      </div>
+    </div>
+  )
+}
+
+function RequireAuth({ children }) {
+  const { isAuthenticated, isLoading, sessionExpired } = useAuth()
+  const location = useLocation()
+  if (isLoading) return <AuthLoading />
+  if (!isAuthenticated) {
+    const lang = document.documentElement.lang || 'ar'
+    const pair = sessionExpired ? D.auth.sessionExpiredMsg : D.auth.loginRequiredMsg
+    return <Navigate to="/login" replace state={{ from: location, error: pair[lang === 'ar' ? 0 : 1] }} />
+  }
+  return children
+}
+
+function GuestOnly({ children }) {
+  const { isAuthenticated, isLoading } = useAuth()
+  if (isLoading) return <AuthLoading />
+  if (isAuthenticated) return <Navigate to="/" replace />
+  return children
+}
+
 function Shell() {
   const [lang, setLang] = useState('ar')
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
@@ -722,15 +943,25 @@ function Shell() {
           <Header lang={lang} setLang={setLang} dark={dark} setDark={setDark} open={openAuth} />
           <Routes>
             <Route path="/" element={<Home open={openAuth} />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
+            <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
             <Route path="/confirm-email" element={<ConfirmEmailPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/verify-email" element={<ConfirmEmailPage />} />
+            <Route path="/auth/confirm-email" element={<ConfirmEmailPage />} />
+            <Route path="/forgot-password" element={<GuestOnly><ForgotPasswordPage /></GuestOnly>} />
+            <Route path="/reset-password" element={<GuestOnly><ResetPasswordPage /></GuestOnly>} />
+            <Route path="/auth/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
+            <Route path="/auth/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
+            <Route path="/auth/forgot-password" element={<GuestOnly><ForgotPasswordPage /></GuestOnly>} />
+            <Route path="/auth/reset-password" element={<GuestOnly><ResetPasswordPage /></GuestOnly>} />
             <Route path="/auth/google-callback" element={<GoogleCallbackPage />} />
             <Route path="/google-callback" element={<GoogleCallbackPage />} />
-            <Route path="/profile" element={<ProfilePage />} />
-            <Route path="/account" element={<ProfilePage />} />
+            <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
+            <Route path="/account" element={<RequireAuth><ProfilePage /></RequireAuth>} />
+            <Route path="/captain/apply" element={<GuestOnly><CaptainApplyPage /></GuestOnly>} />
+            <Route path="/captain/status" element={<CaptainStatusPage />} />
+            <Route path="/captain/my-application" element={<RequireAuth><CaptainMyApplicationPage /></RequireAuth>} />
+            <Route path="/captain/resubmit/:id" element={<CaptainResubmitPage />} />
             <Route path="/blog/:id" element={<Article />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
