@@ -341,7 +341,7 @@ export function ProfilePage() {
                           onChange={(e) =>
                             setProfileForm({ ...profileForm, phoneNumber: e.target.value })
                           }
-                          placeholder="+20 100 000 0000"
+                          placeholder={t(D.captain.phonePlaceholder)}
                           dir="ltr"
                         />
                       </div>
@@ -399,7 +399,7 @@ export function ProfilePage() {
                         onChange={(e) =>
                           setPassForm({ ...passForm, currentPassword: e.target.value })
                         }
-                        placeholder="••••••••"
+                        placeholder={t(D.auth.passwordPlaceholder)}
                         required
                         dir="ltr"
                       />
@@ -425,7 +425,7 @@ export function ProfilePage() {
                           onChange={(e) =>
                             setPassForm({ ...passForm, newPassword: e.target.value })
                           }
-                          placeholder="••••••••"
+                          placeholder={t(D.auth.passwordPlaceholder)}
                           required
                           dir="ltr"
                         />
@@ -450,7 +450,7 @@ export function ProfilePage() {
                           onChange={(e) =>
                             setPassForm({ ...passForm, confirmPassword: e.target.value })
                           }
-                          placeholder="••••••••"
+                          placeholder={t(D.auth.passwordPlaceholder)}
                           required
                           dir="ltr"
                         />

@@ -11,6 +11,10 @@ export { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage'
 export { ResetPasswordPage } from './pages/auth/ResetPasswordPage'
 export { GoogleCallbackPage } from './pages/auth/GoogleCallbackPage'
 export { ProfilePage } from './pages/auth/ProfilePage'
+export { CaptainApplyPage } from './pages/captain/CaptainApplyPage'
+export { CaptainStatusPage } from './pages/captain/CaptainStatusPage'
+export { CaptainMyApplicationPage } from './pages/captain/CaptainMyApplicationPage'
+export { CaptainResubmitPage } from './pages/captain/CaptainResubmitPage'
 
 export function NotFound() {
   const t = useT()

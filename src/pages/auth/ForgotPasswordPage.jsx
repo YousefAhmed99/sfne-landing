@@ -112,7 +112,7 @@ export function ForgotPasswordPage() {
                     setEmail(e.target.value);
                     if (fieldError) setFieldError('');
                   }}
-                  placeholder="name@example.com"
+                  placeholder={t(D.auth.emailPlaceholder)}
                   required
                   dir="ltr"
                   autoComplete="email"

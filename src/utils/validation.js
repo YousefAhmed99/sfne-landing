@@ -30,6 +30,25 @@ export function isPasswordValid(password = '') {
   return PASSWORD_RULES.every((rule) => rule.test(password));
 }
 
+// Captain passwords deliberately omit the trainee special-character rule.
+export const CAPTAIN_PASSWORD_RULES = [
+  { key: 'pwLength', test: (pw) => pw.length >= 8 },
+  { key: 'pwUpper', test: (pw) => /[A-Z]/.test(pw) },
+  { key: 'pwLower', test: (pw) => /[a-z]/.test(pw) },
+  { key: 'pwNumber', test: (pw) => /[0-9]/.test(pw) },
+];
+
+export function getCaptainPasswordChecks(password = '') {
+  return CAPTAIN_PASSWORD_RULES.reduce((acc, rule) => {
+    acc[rule.key] = rule.test(password);
+    return acc;
+  }, {});
+}
+
+export function isCaptainPasswordValid(password = '') {
+  return CAPTAIN_PASSWORD_RULES.every((rule) => rule.test(password));
+}
+
 /** Returns one of: '' | 'required' | 'invalid' */
 export function validateEmail(value = '') {
   const email = String(value).trim();
@@ -59,4 +78,58 @@ export function validateUsername(value = '') {
 /** Returns one of: '' | 'required' */
 export function validateCode(value = '') {
   return String(value).trim() ? '' : 'required';
+}
+
+// ======================== Captain application helpers ========================
+
+/**
+ * Loose format check; the backend remains the source of truth for phone rules.
+ * Only digits with an optional leading `+` are accepted here.
+ */
+export function validatePhone(value = '') {
+  const phone = String(value).trim();
+  if (!phone) return 'required';
+  if (!/^\+?\d+$/.test(phone)) return 'invalid';
+  return '';
+}
+
+/** Captain names: 1-100 characters, without the trainee name regex. */
+export function validateCaptainName(value = '') {
+  const name = String(value ?? '');
+  if (!name.trim()) return 'required';
+  if (name.length > 100) return 'large';
+  return '';
+}
+
+/** Returns one of: '' | 'required' */
+export function validateRequired(value = '') {
+  return String(value ?? '').trim() ? '' : 'required';
+}
+
+/** Returns one of: '' | 'required' */
+export function validateGender(value) {
+  return value === '' || value === undefined || value === null
+    ? 'required'
+    : '';
+}
+
+/** Returns one of: '' | 'required' */
+export function validateSpecializations(values) {
+  return Array.isArray(values) && values.length > 0 ? '' : 'required';
+}
+
+/** Optional integer years of experience (>= 0): '' | 'invalid' */
+export function validateYearsOfExperience(value = '') {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  if (!/^\d+$/.test(raw)) return 'invalid';
+  return Number(raw) >= 0 ? '' : 'invalid';
+}
+
+/** Returns one of: '' | 'type' | 'large' */
+export function validateImageFile(file, maxBytes = 5 * 1024 * 1024) {
+  if (!file) return '';
+  if (!String(file.type || '').startsWith('image/')) return 'type';
+  if (file.size > maxBytes) return 'large';
+  return '';
 }

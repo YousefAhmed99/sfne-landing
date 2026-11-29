@@ -232,7 +232,7 @@ export function ResetPasswordPage() {
                     setEmail(e.target.value);
                     if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: '' }));
                   }}
-                  placeholder="name@example.com"
+                  placeholder={t(D.auth.emailPlaceholder)}
                   required
                   dir="ltr"
                   autoComplete="email"
@@ -280,7 +280,7 @@ export function ResetPasswordPage() {
                       setFieldErrors((p) => ({ ...p, newPassword: '' }));
                     }
                   }}
-                  placeholder="••••••••"
+                  placeholder={t(D.auth.passwordPlaceholder)}
                   required
                   dir="ltr"
                   autoComplete="new-password"
@@ -314,7 +314,7 @@ export function ResetPasswordPage() {
                       setFieldErrors((p) => ({ ...p, confirmPassword: '' }));
                     }
                   }}
-                  placeholder="••••••••"
+                  placeholder={t(D.auth.passwordPlaceholder)}
                   required
                   dir="ltr"
                   autoComplete="new-password"

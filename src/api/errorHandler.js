@@ -33,6 +33,14 @@ const ERROR_MAP = {
     'هذا البريد الإلكتروني مسجل مسبقاً. يمكنك تسجيل الدخول بدلاً من ذلك.',
     'This email address is already registered. You can log in instead.',
   ],
+  'User.EmailDuplication': [
+    'هذا البريد الإلكتروني مسجل مسبقاً.',
+    'This email address is already registered.',
+  ],
+  'User.UserNotFound': [
+    'الطلب غير موجود.',
+    'Application not found.',
+  ],
   'User.DuplicateUserName': [
     'اسم المستخدم هذا محجوز مسبقاً. يرجى اختيار اسم مستخدم آخر.',
     'This username is already taken. Please choose another username.',
@@ -68,6 +76,56 @@ const ERROR_MAP = {
   'User.EmailAlreadyConfirmed': [
     'هذا البريد الإلكتروني مؤكد بالفعل. يمكنك تسجيل الدخول الآن.',
     'This email is already confirmed. You can log in now.',
+  ],
+
+  // Captain review responses.
+  'Captain.NotApproved': [
+    'حساب الكابتن الخاص بك قيد المراجعة أو لم تتم الموافقة عليه بعد. تابع حالة طلبك.',
+    'Your captain account is still under review or has not been approved. Check your application status.',
+  ],
+  'Captain.ApplicationPending': [
+    'طلبك قيد المراجعة حالياً. لن تتمكن من تسجيل الدخول قبل الموافقة عليه.',
+    'Your application is pending review. You cannot sign in until it is approved.',
+  ],
+  'Captain.ApplicationRejected': [
+    'تم رفض طلب الكابتن. راجع سبب الرفض وأعد إرسال الطلب بعد التعديل.',
+    'Your captain application was rejected. Review the reason and resubmit after editing.',
+  ],
+  'Captain.DuplicateEmail': [
+    'هذا البريد الإلكتروني مسجل مسبقاً. يرجى استخدام بريد آخر.',
+    'This email address is already registered. Please use a different one.',
+  ],
+  'Captain.PasswordRequired': [
+    'كلمة المرور مطلوبة.',
+    'Password is required.',
+  ],
+  'Captain.NationalIdRequired': [
+    'صورة الهوية الوطنية مطلوبة.',
+    'National ID image is required.',
+  ],
+  'Captain.NotFound': [
+    'الطلب غير موجود.',
+    'Application not found.',
+  ],
+  'Captain.AlreadyApproved': [
+    'تمت الموافقة على طلبك بالفعل، ولا يمكن إعادة إرساله.',
+    'Your application has already been approved and cannot be resubmitted.',
+  ],
+  'Captain.PendingReview': [
+    'طلبك قيد المراجعة، ولا يمكن إعادة إرساله الآن.',
+    'Your application is pending review and cannot be resubmitted yet.',
+  ],
+  'Captain.ReasonRequired': [
+    'سبب الرفض مطلوب.',
+    'A rejection reason is required.',
+  ],
+  'Captain.CannotRejectApproved': [
+    'لا يمكن رفض طلب موافق عليه.',
+    'An approved application cannot be rejected.',
+  ],
+  'Captain.NotSubmitted': [
+    'لم تقدم طلب كابتن بعد.',
+    "You haven't submitted a captain application yet.",
   ],
   ExternalLoginFailed: [
     'تعذر إتمام تسجيل الدخول عبر حساب Google. يرجى المحاولة لاحقاً.',
@@ -106,6 +164,10 @@ const ERROR_MAP = {
 const TEXT_FALLBACKS = [
   [/not confirmed/i, 'User.EmailNotConfirmed'],
   [/already registered but not confirmed/i, 'User.EmailRegisteredButNotConfirmed'],
+  [/captain.*(not approved|rejected)|application.*(not approved|rejected)|pending review|under review|not approved/i, 'Captain.NotApproved'],
+  [/application not found/i, 'Captain.NotFound'],
+  [/already been approved|already approved/i, 'Captain.AlreadyApproved'],
+  [/application.*pending|captain.*pending/i, 'Captain.ApplicationPending'],
   [/already registered|already taken|duplicate/i, 'User.DuplicateEmail'],
   [/username.*(taken|exists)/i, 'User.DuplicateUserName'],
   [/invalid email\/?password|invalid credentials|incorrect password/i, 'User.InvalidCredentials'],
@@ -139,6 +201,28 @@ function normalizeErrors(errors) {
       .filter(Boolean);
   }
   return [];
+}
+
+/** True when a stable code or a human-readable backend message contains `text`. */
+export function responseMentions(res, text) {
+  const needle = String(text ?? '').trim().toLowerCase();
+  if (!needle) return false;
+  const values = [res?.message, ...normalizeErrors(res?.errors)]
+    .filter(Boolean)
+    .map((value) => String(value).toLowerCase());
+  return values.some((value) => value.includes(needle));
+}
+
+/** Generic envelope codes carry the real reason in `errors[]`, not in `message`. */
+function isGenericCode(value) {
+  if (!value) return false;
+  const raw = String(value).trim();
+  return (
+    raw === 'Error' ||
+    raw === 'BadRequest' ||
+    raw === 'ValidationException' ||
+    /^(Validation|System|General)\.[A-Za-z]*Error$/i.test(raw)
+  );
 }
 
 function matchKey(value) {
@@ -183,7 +267,17 @@ export function getErrorMessage(res, lang = 'ar') {
     if (key) return pick(ERROR_MAP[key], lang);
   }
 
-  // 3. Raw backend message (avoid leaking generic HTTP status text)
+  // 3. A generic code such as `Validation.Error` is not a user-facing reason.
+  //    Show the server messages from errors[] instead of the bare code.
+  if (isGenericCode(res.message) && errors.length > 0) {
+    return errors.join(lang === 'ar' ? '؛ ' : '; ');
+  }
+
+  // 4. Login is documented to answer 403 while a captain account is pending
+  //    or rejected. Only reached when no specific code/text matched above.
+  if (res.status === 403) return pick(ERROR_MAP['Captain.NotApproved'], lang);
+
+  // 5. Raw backend message (avoid leaking generic HTTP status text)
   if (
     res.message &&
     !/^Error \d+$/.test(res.message) &&
@@ -192,7 +286,7 @@ export function getErrorMessage(res, lang = 'ar') {
     return res.message;
   }
 
-  // 4. Raw error text if nothing else matched
+  // 6. Raw error text if nothing else matched
   if (errors.length > 0) return errors[0];
 
   return lang === 'ar'
@@ -221,4 +315,32 @@ export function isInvalidCodeError(res) {
   }
   const errors = normalizeErrors(res.errors);
   return errors.some((err) => /code is invalid|invalid code|expired/i.test(err));
+}
+
+/** True when login was refused because the captain account is not approved. */
+export function isCaptainApprovalError(res) {
+  if (!res) return false;
+  // The login contract documents 403 for pending/rejected captain accounts.
+  if (res.status === 403) return true;
+
+  // Only approval-related codes mean "not approved yet"; other captain codes
+  // (validation, resubmit, lookup) must not be treated as login failures.
+  const approvalKeys = new Set([
+    'Captain.NotApproved',
+    'Captain.ApplicationPending',
+    'Captain.ApplicationRejected',
+    'Captain.PendingReview',
+    'Captain.AlreadyApproved',
+  ]);
+  const key = matchKey(res.message);
+  if (key && approvalKeys.has(key)) return true;
+
+  const texts = [res.message, ...normalizeErrors(res.errors)]
+    .filter(Boolean)
+    .map(String);
+  return texts.some((text) =>
+    /not approved|pending review|under review|application.*(pending|rejected)/i.test(
+      text
+    )
+  );
 }

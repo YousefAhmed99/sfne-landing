@@ -350,13 +350,53 @@ async function parseResponse(response) {
     json = null;
   }
 
+  // Captain endpoints may return bare JSON (a string application ID on apply,
+  // or a plain status object) instead of the app envelope. Treat successful
+  // bare JSON as the response object; error responses and envelopes below are
+  // handled exactly as before.
+  const isEnvelope =
+    json &&
+    typeof json === 'object' &&
+    !Array.isArray(json) &&
+    (Object.prototype.hasOwnProperty.call(json, 'isSuccess') ||
+      Object.prototype.hasOwnProperty.call(json, 'object'));
+
+  if (response.ok && json !== null && json !== undefined && !isEnvelope) {
+    return {
+      status,
+      isSuccess: true,
+      message: 'Success',
+      object: json,
+      errors: [],
+      totalCount: null,
+      raw: json,
+    };
+  }
+
   if (json && typeof json === 'object') {
+    // ASP.NET ProblemDetails ({ type, title, status, detail, instance }) has no
+    // `message`/`errors`. Keep its text instead of dropping it. Envelope
+    // responses keep behaving exactly as before.
+    const hasEnvelopeFields =
+      json.message !== undefined ||
+      json.errors !== undefined ||
+      json.isSuccess !== undefined ||
+      json.object !== undefined ||
+      json.totalCount !== undefined;
+    const problemText =
+      !hasEnvelopeFields && (json.detail || json.title)
+        ? String(json.detail || json.title)
+        : '';
+
     return {
       status,
       isSuccess: json.isSuccess !== undefined ? json.isSuccess : response.ok,
-      message: json.message || (response.ok ? 'Success' : `Error ${status}`),
+      message:
+        json.message ||
+        problemText ||
+        (response.ok ? 'Success' : `Error ${status}`),
       object: json.object !== undefined ? json.object : null,
-      errors: normalizeErrorList(json.errors),
+      errors: problemText ? [problemText] : normalizeErrorList(json.errors),
       totalCount: json.totalCount ?? null,
       raw: json,
     };

@@ -249,7 +249,7 @@ export function ConfirmEmailPage() {
                     setUserId(e.target.value);
                     if (fieldErrors.userId) setFieldErrors((p) => ({ ...p, userId: '' }));
                   }}
-                  placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                  placeholder={t(D.auth.userIdPlaceholder)}
                   required
                   dir="ltr"
                   autoComplete="off"
@@ -309,7 +309,7 @@ export function ConfirmEmailPage() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
+                  placeholder={t(D.auth.emailPlaceholder)}
                   dir="ltr"
                   autoComplete="email"
                 />
