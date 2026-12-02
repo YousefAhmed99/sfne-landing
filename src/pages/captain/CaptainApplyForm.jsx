@@ -62,8 +62,8 @@ const STEPS = [
 const STEP_FIELDS = [
   ['firstName', 'lastName', 'email', 'password', 'confirmPassword'],
   ['phoneNumber', 'city', 'gender'],
-  ['specializations', 'yearsOfExperience'],
-  ['nationalIdImage'],
+  ['specializations', 'yearsOfExperience', 'nationalIdImage'],
+  [],
 ];
 
 const STEP_ICONS = [User, Contact, Dumbbell, FolderOpen];
@@ -117,10 +117,9 @@ function collectErrors(step, form, t) {
     if (validateYearsOfExperience(form.yearsOfExperience)) {
       errors.yearsOfExperience = t(D.captain.invalidExperience);
     }
-  }
-
-  if (step === 3 && !form.nationalIdImage) {
-    errors.nationalIdImage = t(D.captain.nationalIdRequired);
+    if (!form.nationalIdImage) {
+      errors.nationalIdImage = t(D.captain.nationalIdRequired);
+    }
   }
 
   return errors;
@@ -252,8 +251,8 @@ export function CaptainApplyForm() {
       responseMentions(response, 'national id') ||
       responseMentions(response, 'NationalId');
     if (nationalIdIssue) {
-      setErrorsForStep(3, { nationalIdImage: message });
-      jump(3);
+      setErrorsForStep(2, { nationalIdImage: message });
+      jump(2);
       focusFirstInvalid(2);
       return;
     }
@@ -661,11 +660,7 @@ export function CaptainApplyForm() {
                   placeholder={t(D.captain.bioPlaceholder)}
                 />
               </div>
-            </>
-          )}
 
-          {step === 3 && (
-            <>
               <div className="form-row-2 wizard-span">
                 <ImageUploadField
                   id="cap-national-id"
@@ -686,7 +681,11 @@ export function CaptainApplyForm() {
                   onChange={(file) => update('profileImage', file)}
                 />
               </div>
+            </>
+          )}
 
+          {step === 3 && (
+            <>
               <div className="wizard-summary">
                 <b className="wizard-summary-title">{t(D.captain.summary.title)}</b>
                 <div className="wizard-summary-grid">
@@ -762,7 +761,7 @@ export function CaptainApplyForm() {
                       <button
                         type="button"
                         className="wizard-summary-edit"
-                        onClick={() => handleStepClick(3)}
+                        onClick={() => handleStepClick(2)}
                         disabled={isLoading}
                       >
                         {t(D.wizard.edit)}

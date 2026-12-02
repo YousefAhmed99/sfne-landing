@@ -1,6 +1,6 @@
 import { useState, useEffect, useContext, useRef } from 'react'
 import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link, Navigate } from 'react-router-dom'
-import { Dumbbell, Leaf, Moon, Sun, Globe, Menu, X, Check, Star, ShieldCheck, HeartPulse, UserCheck, Salad, Building2, Utensils, Stethoscope, Plus, Mail, Phone, MapPin, ArrowUpRight, Droplets, ChevronLeft, ChevronRight, Quote, ZoomIn, UserPlus, Target, ClipboardCheck, Trophy, Sparkles, Activity, CheckCircle2, Lock, RefreshCw, Zap, User as UserIcon, LogOut } from 'lucide-react'
+import { Bell, Dumbbell, Home as HomeIcon, Leaf, Moon, Sun, Globe, Menu, X, Check, Star, ShieldCheck, HeartPulse, UserCheck, Salad, Building2, Utensils, Stethoscope, Plus, Mail, Phone, MapPin, ArrowUpRight, ArrowRight, ArrowLeftRight, Droplets, ChevronLeft, ChevronRight, Quote, UserPlus, Target, ClipboardCheck, Trophy, CheckCircle2, Lock, User as UserIcon, LogOut } from 'lucide-react'
 import { D, img } from './data'
 import { Ctx, Auth, useT, useAuth } from './ctx'
 import { AuthProvider } from './context/AuthContext'
@@ -193,301 +193,354 @@ function About() {
   )
 }
 
-const FEAT_CATEGORIES = ['nutrition', 'nutrition', 'safety', 'safety', 'gym', 'gym']
+function DeckPair({ first, second, middle }) {
+  return (
+    <div className="feat-hl-pair">
+      <div className="feat-hl-cell">
+        <span>{first.label}</span>
+        <b>{first.value}</b>
+        {first.meta && <small>{first.meta}</small>}
+      </div>
+      <span className="feat-hl-mid" aria-hidden="true">{middle}</span>
+      <div className="feat-hl-cell">
+        <span>{second.label}</span>
+        <b>{second.value}</b>
+        {second.meta && <small>{second.meta}</small>}
+      </div>
+    </div>
+  )
+}
+
+function DeckHighlight({ k, t, mealIdx, setMealIdx, active }) {
+  const ui = D.featDeck.ui
+
+  if (k === 0) {
+    const meal = D.featWidgets.meals[mealIdx]
+    const swap = D.featWidgets.meals[mealIdx === 0 ? 1 : 0]
+    return (
+      <div className="feat-hl">
+        <DeckPair
+          first={{ label: t(ui.currentMeal), value: t(meal.name), meta: `${meal.cal} kcal` }}
+          second={{ label: t(ui.smartSwap), value: t(swap.name), meta: `${swap.cal} kcal` }}
+          middle={(
+            <button
+              type="button"
+              className="feat-hl-swap"
+              tabIndex={active ? 0 : -1}
+              onClick={(event) => { event.stopPropagation(); setMealIdx(mealIdx === 0 ? 1 : 0) }}
+              aria-label={t(ui.swapMeal)}
+            >
+              <ArrowLeftRight size={16} />
+            </button>
+          )}
+        />
+      </div>
+    )
+  }
+
+  if (k === 1) {
+    const coach = D.featWidgets.coach
+    return (
+      <div className="feat-hl">
+        <DeckPair
+          first={{ label: t(ui.aiDraft), value: t(ui.planReady) }}
+          second={{ label: t(ui.humanApproval), value: t(coach.name) }}
+          middle={<ArrowLeftRight size={16} />}
+        />
+      </div>
+    )
+  }
+
+  if (k === 2) {
+    const acwr = D.featWidgets.acwr
+    return (
+      <div className="feat-hl">
+        <div className="feat-hl-points">
+          <div className="feat-hl-point">
+            <span>{t(acwr.label)}</span>
+            <b dir="ltr">{acwr.val}</b>
+          </div>
+          <div className="feat-hl-point">
+            <span>{t(ui.safeZone)}</span>
+            <b dir="ltr">0.8 – 1.3</b>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (k === 3) {
+    return (
+      <div className="feat-hl">
+        <DeckPair
+          first={{ label: t(ui.detected), value: t(ui.specialCase) }}
+          second={{ label: t(ui.action), value: t(ui.medicalReview) }}
+          middle={<ArrowLeftRight size={16} />}
+        />
+      </div>
+    )
+  }
+
+  if (k === 4) {
+    return (
+      <div className="feat-hl">
+        <DeckPair
+          first={{ label: t(ui.scheduled), value: t(ui.cable) }}
+          second={{ label: t(ui.alternative), value: t(ui.alternativeValue) }}
+          middle={<ArrowLeftRight size={16} />}
+        />
+      </div>
+    )
+  }
+
+  const record = D.featWidgets.record
+  return (
+    <div className="feat-hl">
+      <div className="feat-hl-points">
+        {[record.metrics[0], record.metrics[2]].map(([label, value, status]) => (
+          <div className="feat-hl-point" key={value}>
+            <span>{t(label)}</span>
+            <b>{value}</b>
+            <small>{t(status)}</small>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 function Features() {
   const t = useT()
-  const [activeTab, setActiveTab] = useState('all')
+  const lang = useContext(Ctx)
+  const total = D.features.length
+  const ui = D.featDeck.ui
   const [mealIdx, setMealIdx] = useState(0)
-  const currentMeal = D.featWidgets.meals[mealIdx]
+  const [active, setActive] = useState(0)
+  const [leaving, setLeaving] = useState(null)
+  const [announce, setAnnounce] = useState('')
+  const firstAnnounce = useRef(true)
+  const touchX = useRef(null)
+  const swiped = useRef(false)
 
-  const items = D.features
-    .map(([ic, ti, de, hot], k) => ({ ic, ti, de, hot, k, cat: FEAT_CATEGORIES[k] }))
-    .filter(x => activeTab === 'all' || x.cat === activeTab)
+  const go = (delta) => {
+    setLeaving(active)
+    setActive((previous) => (previous + delta + total) % total)
+  }
+
+  const goTo = (index) => {
+    if (index === active) return
+    setLeaving(active)
+    setActive(index)
+  }
+
+  const next = () => go(1)
+  const previous = () => go(-1)
+
+  useEffect(() => {
+    if (leaving === null) return undefined
+    const id = setTimeout(() => setLeaving(null), 420)
+    return () => clearTimeout(id)
+  }, [leaving])
+
+  useEffect(() => {
+    if (firstAnnounce.current) {
+      firstAnnounce.current = false
+      return
+    }
+    const title = t(D.features[active][1])
+    setAnnounce(
+      t(ui.announce)
+        .replace('%1', String(active + 1))
+        .replace('%2', String(total))
+        .replace('%3', title),
+    )
+  }, [active, lang])
+
+  const onKeyDown = (event) => {
+    const nextKey = lang === 'ar' ? 'ArrowLeft' : 'ArrowRight'
+    const previousKey = lang === 'ar' ? 'ArrowRight' : 'ArrowLeft'
+    if (event.key === nextKey) { event.preventDefault(); next() }
+    else if (event.key === previousKey) { event.preventDefault(); previous() }
+  }
+
+  const onTouchStart = (event) => {
+    swiped.current = false
+    touchX.current = event.touches[0]?.clientX ?? null
+  }
+
+  const onTouchEnd = (event) => {
+    if (touchX.current === null) return
+    const delta = (event.changedTouches[0]?.clientX ?? touchX.current) - touchX.current
+    touchX.current = null
+    if (Math.abs(delta) < 42) return
+    swiped.current = true
+    setTimeout(() => { swiped.current = false }, 350)
+    const isNext = lang === 'ar' ? delta > 0 : delta < 0
+    if (isNext) next()
+    else previous()
+  }
+
+  const onCardClick = () => {
+    if (swiped.current) {
+      swiped.current = false
+      return
+    }
+    next()
+  }
+
+  const footers = [
+    t(D.featWidgets.mifflinNote),
+    t(D.featWidgets.coach.role),
+    t(D.featWidgets.acwr.note),
+    t(D.featWidgets.safety.items[0]),
+    t(ui.compatible),
+    t(D.featWidgets.record.badges[0]),
+  ]
 
   return (
     <section id="features" className="sec feat-s">
-      <div className="wrap">
-        <Head k="features" />
+      <div className="wrap feat-deck-wrap">
+        <header className="feat-deck-intro">
+          <span className="eyebrow">{t(D.eyebrows.features)}</span>
+          <h2><Rich s={t(D.heads.features[0])} /></h2>
+          <p className="feat-deck-lead">{t(D.heads.features[1])}</p>
+          <p className="feat-deck-hint">{t(ui.intro)}</p>
+        </header>
 
-        <div className="feat-filter-bar" role="tablist">
-          {D.featFilters.map(([id, label]) => (
-            <button
-              key={id}
-              role="tab"
-              aria-selected={activeTab === id}
-              className={'feat-tab' + (activeTab === id ? ' on' : '')}
-              onClick={() => setActiveTab(id)}
-            >
-              {t(label)}
-            </button>
-          ))}
-        </div>
+        <div
+          className="feat-deck"
+          role="region"
+          aria-label={t(ui.deckLabel)}
+          onKeyDown={onKeyDown}
+          onTouchStart={onTouchStart}
+          onTouchEnd={onTouchEnd}
+          onTouchCancel={() => { touchX.current = null }}
+        >
+          <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announce}</p>
 
-        <div className={'feat-bento' + (activeTab !== 'all' ? ' is-filtered' : '')}>
-          {items.map(({ ic, ti, de, k }) => {
-            const Ico = IC[ic]
+          <div className="feat-deck-stack">
+            {D.features.map(([ic, title, description], index) => {
+              const Ico = IC[ic]
+              const card = D.featDeck.cards[index]
+              const offset = (index - active + total) % total
+              const isActive = index === active
+              const position = isActive
+                ? 'is-active'
+                : index === leaving
+                  ? 'is-leaving'
+                  : offset === 1
+                    ? 'is-behind-1'
+                    : offset === 2
+                      ? 'is-behind-2'
+                      : 'is-hidden'
+              const cardLabel = t(ui.cardOf)
+                .replace('%1', String(index + 1))
+                .replace('%2', String(total))
 
-            if (k === 0) {
               return (
-                <article key={k} className={'feat-card fb-card fb-ai f0' + (activeTab === 'all' ? ' fb-span-8' : ' fb-half')}>
-                  <div className="fb-top">
-                    <div className="fb-badge-group">
-                      <span className="glyph"><Ico size={22} /></span>
-                      <span className="fb-pill-ai">
-                        <Sparkles size={13} />
-                        <span>{t(['ذكاء اصطناعي تكيفي', 'Adaptive AI'])}</span>
-                      </span>
-                    </div>
-                    <em>01</em>
-                  </div>
-
-                  <div className="fb-body">
-                    <span className="tag">{t(D.tags[0])}</span>
-                    <h3>{t(ti)}</h3>
-                    <p>{t(de)}</p>
-                  </div>
-
-                  <div className="fb-macro-widget">
-                    <div className="fb-meal-row">
-                      <div className="fb-meal-info">
-                        <span className="fb-meal-dot" />
-                        <b>{t(currentMeal.name)}</b>
-                      </div>
-                      <div className="fb-meal-actions">
-                        <span className="fb-cal-chip"><b>{currentMeal.cal}</b> <small>kcal</small></span>
-                        <button
-                          type="button"
-                          className="fb-swap-btn"
-                          onClick={() => setMealIdx(mealIdx === 0 ? 1 : 0)}
-                          title={t(['تبديل الوجبة واحتساب الماكروز تلقائياً', 'Swap meal and auto-rebalance macros'])}
-                        >
-                          <RefreshCw size={12} className={mealIdx === 1 ? 'fb-spin' : ''} />
-                          <span>{t(['تبديل ذكي', 'Smart swap'])}</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="fb-macro-bars">
-                      <div className="fb-mcol">
-                        <div className="fb-mlbl"><span>{t(['بروتين', 'Protein'])}</span><b>{currentMeal.p}g</b></div>
-                        <div className="fb-bar"><i style={{ width: `${(currentMeal.p / 50) * 100}%`, background: 'var(--spring)' }} /></div>
-                      </div>
-                      <div className="fb-mcol">
-                        <div className="fb-mlbl"><span>{t(['كارب', 'Carbs'])}</span><b>{currentMeal.c}g</b></div>
-                        <div className="fb-bar"><i style={{ width: `${(currentMeal.c / 60) * 100}%`, background: 'var(--terra)' }} /></div>
-                      </div>
-                      <div className="fb-mcol">
-                        <div className="fb-mlbl"><span>{t(['دهون', 'Fats'])}</span><b>{currentMeal.f}g</b></div>
-                        <div className="fb-bar"><i style={{ width: `${(currentMeal.f / 25) * 100}%`, background: 'var(--leaf-d)' }} /></div>
-                      </div>
-                    </div>
-
-                    <div className="fb-mifflin-note">
-                      <CheckCircle2 size={14} />
-                      <span>{t(D.featWidgets.mifflinNote)}</span>
-                    </div>
-                  </div>
-                </article>
-              )
-            }
-
-            if (k === 1) {
-              return (
-                <article key={k} className={'feat-card fb-card fb-coach f1' + (activeTab === 'all' ? ' fb-span-4' : ' fb-half')}>
-                  <div className="fb-top">
-                    <span className="glyph"><Ico size={22} /></span>
-                    <em>02</em>
-                  </div>
-
-                  <div className="fb-body">
-                    <span className="tag">{t(D.tags[1])}</span>
-                    <h3>{t(ti)}</h3>
-                    <p>{t(de)}</p>
-                  </div>
-
-                  <div className="fb-coach-widget">
-                    <div className="fb-coach-header">
-                      <div className="fb-coach-av">
-                        <UserCheck size={18} />
-                        <span className="fb-verified-seal"><Check size={10} strokeWidth={3} /></span>
-                      </div>
-                      <div className="fb-coach-meta">
-                        <b>{t(D.featWidgets.coach.name)}</b>
-                        <small>{t(D.featWidgets.coach.role)}</small>
-                      </div>
-                    </div>
-                    <div className="fb-coach-status">
-                      <span className="fb-live-dot" />
-                      <span>{t(D.featWidgets.coach.status)}</span>
-                    </div>
-                    <p className="fb-coach-quote">{t(D.featWidgets.coach.quote)}</p>
-                  </div>
-                </article>
-              )
-            }
-
-            if (k === 2) {
-              return (
-                <article key={k} className={'feat-card fb-card fb-acwr f2' + (activeTab === 'all' ? ' fb-span-4' : ' fb-half')}>
-                  <div className="fb-top">
-                    <span className="glyph"><Ico size={22} /></span>
-                    <em>03</em>
-                  </div>
-
-                  <div className="fb-body">
-                    <span className="tag">{t(D.tags[2])}</span>
-                    <h3>{t(ti)}</h3>
-                    <p>{t(de)}</p>
-                  </div>
-
-                  <div className="fb-acwr-widget">
-                    <div className="fb-acwr-top">
-                      <div className="fb-acwr-val">
-                        <b>{D.featWidgets.acwr.val}</b>
-                        <small>{t(D.featWidgets.acwr.label)}</small>
-                      </div>
-                      <span className="fb-chip-safe">{t(D.featWidgets.acwr.zone)}</span>
-                    </div>
-
-                    <div className="fb-sparkline-wrap">
-                      <svg className="fb-sparkline" viewBox="0 0 240 50" fill="none">
-                        <defs>
-                          <linearGradient id="acwrGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="var(--leaf)" stopOpacity="0.32" />
-                            <stop offset="100%" stopColor="var(--leaf)" stopOpacity="0" />
-                          </linearGradient>
-                        </defs>
-                        <rect x="0" y="8" width="240" height="34" fill="color-mix(in srgb, var(--spring) 15%, transparent)" rx="6" />
-                        <path d="M0,40 Q35,38 70,30 T140,20 T190,18 T240,22" stroke="var(--leaf-d)" strokeWidth="2.5" fill="none" strokeLinecap="round" />
-                        <path d="M0,40 Q35,38 70,30 T140,20 T190,18 T240,22 L240,50 L0,50 Z" fill="url(#acwrGrad)" />
-                        <circle cx="190" cy="18" r="4.5" fill="var(--terra)" stroke="#fff" strokeWidth="2" />
-                      </svg>
-                    </div>
-
-                    <div className="fb-acwr-note">
-                      <Activity size={14} />
-                      <span>{t(D.featWidgets.acwr.note)}</span>
-                    </div>
-                  </div>
-                </article>
-              )
-            }
-
-            if (k === 3) {
-              return (
-                <article key={k} className={'feat-card fb-card fb-safety f3' + (activeTab === 'all' ? ' fb-span-4' : ' fb-half')}>
-                  <div className="fb-top">
-                    <span className="glyph"><Ico size={22} /></span>
-                    <em>04</em>
-                  </div>
-
-                  <div className="fb-body">
-                    <span className="tag">{t(D.tags[3])}</span>
-                    <h3>{t(ti)}</h3>
-                    <p>{t(de)}</p>
-                  </div>
-
-                  <div className="fb-safety-widget">
-                    <div className="fb-safety-title">
-                      <Lock size={14} />
-                      <span>{t(D.featWidgets.safety.title)}</span>
-                    </div>
-                    <ul className="fb-safety-list">
-                      {D.featWidgets.safety.items.map((it, idx) => (
-                        <li key={idx}>
-                          <CheckCircle2 size={15} />
-                          <span>{t(it)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </article>
-              )
-            }
-
-            if (k === 4) {
-              return (
-                <article key={k} className={'feat-card fb-card fb-equip f4' + (activeTab === 'all' ? ' fb-span-4' : ' fb-half')}>
-                  <div className="fb-top">
-                    <span className="glyph"><Ico size={22} /></span>
-                    <em>05</em>
-                  </div>
-
-                  <div className="fb-body">
-                    <span className="tag">{t(D.tags[4])}</span>
-                    <h3>{t(ti)}</h3>
-                    <p>{t(de)}</p>
-                  </div>
-
-                  <div className="fb-equip-widget">
-                    <div className="fb-equip-title">
-                      <Zap size={14} />
-                      <span>{t(D.featWidgets.equip.title)}</span>
-                    </div>
-                    <div className="fb-equip-chips">
-                      {D.featWidgets.equip.items.map((it, idx) => (
-                        <span key={idx} className="fb-equip-chip">
-                          <Check size={11} strokeWidth={2.5} />
-                          {it}
+                <article
+                  key={index}
+                  className={`feat-deck-card ${position}`}
+                  aria-hidden={!isActive}
+                  aria-label={isActive ? `${cardLabel}: ${t(title)}` : undefined}
+                  tabIndex={isActive ? 0 : -1}
+                  onClick={isActive ? onCardClick : undefined}
+                  onKeyDown={(event) => {
+                    if (!isActive || event.target !== event.currentTarget) return
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      next()
+                    }
+                  }}
+                >
+                  <header className="feat-deck-head">
+                    <div className="feat-deck-ident">
+                      <span className="feat-deck-icon"><Ico size={20} /></span>
+                      <div className="feat-deck-heading">
+                        <span className="feat-deck-meta">
+                          {t(ui.pillar)} {String(index + 1).padStart(2, '0')} · {t(card.group)}
                         </span>
-                      ))}
+                        <h3>{t(title)}</h3>
+                      </div>
                     </div>
-                    <p className="fb-equip-note">{t(D.featWidgets.equip.note)}</p>
-                  </div>
+                    <span className="feat-deck-badge">{t(card.badge)}</span>
+                  </header>
+
+                  <span className="feat-deck-rule" aria-hidden="true" />
+                  <p className="feat-deck-desc">{t(description)}</p>
+
+                  <DeckHighlight
+                    k={index}
+                    t={t}
+                    mealIdx={mealIdx}
+                    setMealIdx={setMealIdx}
+                    active={isActive}
+                  />
+
+                  <footer className="feat-deck-foot">
+                    <span className="feat-deck-foot-meta">
+                      <CheckCircle2 size={14} />
+                      <span>{footers[index]}</span>
+                    </span>
+                    <span className="feat-deck-go" aria-hidden="true">
+                      {t(ui.click)}
+                      <ArrowRight size={15} className="flip" />
+                    </span>
+                  </footer>
                 </article>
               )
-            }
+            })}
+          </div>
 
-            return (
-              <article key={k} className={'feat-card fb-card fb-record f5' + (activeTab === 'all' ? ' fb-span-12' : ' fb-half')}>
-                <div className="fb-record-layout">
-                  <div className="fb-record-info">
-                    <div className="fb-top">
-                      <span className="glyph"><Ico size={22} /></span>
-                      <em>06</em>
-                    </div>
-                    <span className="tag">{t(D.tags[5])}</span>
-                    <h3>{t(ti)}</h3>
-                    <p>{t(de)}</p>
-                    <div className="fb-record-badges">
-                      {D.featWidgets.record.badges.map((b, idx) => (
-                        <span key={idx} className="chip line">
-                          {idx === 0 ? <Lock size={13} /> : <Building2 size={13} />}
-                          {t(b)}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
+          <div className="feat-deck-controls">
+            <span className="feat-deck-counter" dir="ltr" aria-hidden="true">
+              {String(active + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
+            </span>
 
-                  <div className="fb-record-preview">
-                    <div className="fb-inbody-head">
-                      <b>{t(D.featWidgets.record.title)}</b>
-                      <span className="fb-live-pill"><span className="fb-live-dot" /> LIVE SYNC</span>
-                    </div>
-                    <div className="fb-inbody-grid">
-                      {D.featWidgets.record.metrics.map(([label, val, status], idx) => (
-                        <div key={idx} className="fb-inbody-tile">
-                          <span className="fb-inbody-lbl">{t(label)}</span>
-                          <b className="fb-inbody-val">{val}</b>
-                          <small className="fb-inbody-sub">{t(status)}</small>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="fb-inbody-foot">
-                      <CheckCircle2 size={14} />
-                      <span>{t(D.featWidgets.record.note)}</span>
-                    </div>
-                  </div>
-                </div>
-              </article>
-            )
-          })}
+            <div className="feat-deck-dots" role="group" aria-label={t(ui.progress)}>
+              {D.features.map((_, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  className={'feat-deck-dot' + (index === active ? ' is-on' : '')}
+                  onClick={() => goTo(index)}
+                  aria-label={t(ui.goTo).replace('%1', String(index + 1))}
+                  aria-current={index === active ? 'true' : undefined}
+                >
+                  <span />
+                </button>
+              ))}
+            </div>
+
+            <div className="feat-deck-actions">
+              <button
+                type="button"
+                className="feat-deck-round"
+                onClick={previous}
+                aria-label={t(ui.previous)}
+              >
+                <ChevronLeft size={18} className="flip" />
+              </button>
+              <button type="button" className="feat-deck-next" onClick={next}>
+                {t(ui.nextCard)}
+                <ArrowRight size={17} className="flip" />
+              </button>
+              <button
+                type="button"
+                className="feat-deck-round"
+                onClick={next}
+                aria-label={t(ui.next)}
+              >
+                <ArrowRight size={18} className="flip" />
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
   )
 }
+
 
 function Services() {
   const t = useT(); const [i, setI] = useState(0); const s = D.services[i]; const Ico = IC[s.icon]
@@ -548,23 +601,200 @@ function Pricing({ open }) {
 }
 
 function Gallery() {
+  const t = useT()
+  const lang = useContext(Ctx)
+  const trackRef = useRef(null)
   const [lb, setLb] = useState(null)
+  const [nav, setNav] = useState({ start: true, end: false, progress: 0 })
   const go = (n) => setLb((x) => (x + n + D.gallery.length) % D.gallery.length)
-  useEffect(() => { const f = (e) => { if (lb === null) return; if (e.key === 'Escape') setLb(null); if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1) }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [lb])
+  const previousLabel = t(D.galleryUi.previous)
+  const nextLabel = t(D.galleryUi.next)
+
+  useEffect(() => {
+    const el = trackRef.current
+    if (!el) return undefined
+    const sync = () => {
+      const max = Math.max(0, el.scrollWidth - el.clientWidth)
+      const pos = Math.min(max, Math.max(0, Math.abs(el.scrollLeft)))
+      const progress = max > 0 ? pos / max : 0
+      setNav((prev) => {
+        const start = pos <= 2
+        const end = max - pos <= 2
+        if (prev.start === start && prev.end === end && Math.abs(prev.progress - progress) < 0.002) return prev
+        return { start, end, progress }
+      })
+    }
+    sync()
+    el.addEventListener('scroll', sync, { passive: true })
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync)
+    observer?.observe(el)
+    addEventListener('resize', sync)
+
+    const onWheel = (event) => {
+      const horizontal = event.shiftKey ? event.deltaY : event.deltaX
+      if (!horizontal || (!event.shiftKey && Math.abs(event.deltaX) <= Math.abs(event.deltaY))) return
+      if (el.scrollWidth <= el.clientWidth) return
+      event.preventDefault()
+      el.scrollBy({ left: horizontal, behavior: 'auto' })
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+
+    return () => {
+      el.removeEventListener('scroll', sync)
+      observer?.disconnect()
+      removeEventListener('resize', sync)
+      el.removeEventListener('wheel', onWheel)
+    }
+  }, [lang])
+
+  useEffect(() => {
+    const el = trackRef.current
+    if (el) el.scrollLeft = 0
+  }, [lang])
+
+  useEffect(() => {
+    if (lb === null) return undefined
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (event) => {
+      if (event.key === 'Escape') { setLb(null); return }
+      const nextKey = lang === 'ar' ? 'ArrowLeft' : 'ArrowRight'
+      const prevKey = lang === 'ar' ? 'ArrowRight' : 'ArrowLeft'
+      if (event.key === nextKey) { event.preventDefault(); go(1) }
+      else if (event.key === prevKey) { event.preventDefault(); go(-1) }
+    }
+    addEventListener('keydown', onKey)
+    return () => {
+      removeEventListener('keydown', onKey)
+      document.body.style.overflow = previousOverflow
+    }
+  }, [lb, lang])
+
+  const move = (direction) => {
+    const el = trackRef.current
+    if (!el) return
+    const card = el.querySelector('.gal-card')
+    const gap = parseFloat(getComputedStyle(el).columnGap || getComputedStyle(el).gap) || 18
+    const width = card?.getBoundingClientRect().width || el.clientWidth / 3
+    const sign = direction === 'next' ? (lang === 'ar' ? -1 : 1) : (lang === 'ar' ? 1 : -1)
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    el.scrollBy({ left: sign * (width + gap), behavior: reduced ? 'auto' : 'smooth' })
+  }
+
+  const onKeyDown = (event) => {
+    const nextKey = lang === 'ar' ? 'ArrowLeft' : 'ArrowRight'
+    const prevKey = lang === 'ar' ? 'ArrowRight' : 'ArrowLeft'
+    if (event.key === nextKey) { event.preventDefault(); move('next') }
+    else if (event.key === prevKey) { event.preventDefault(); move('prev') }
+  }
+
   return (
     <section id="gallery" className="sec gal-s"><div className="wrap"><Head k="gallery" />
-      <div className="gal-board">{D.gallery.map((g, k) => (
-        <button key={k} className={'g' + k} onClick={() => setLb(k)}>
-          <img src={img(g, 900)} alt="" loading="lazy" />
-          <span className="g-ov"><small>0{k + 1}</small><ZoomIn size={18} /></span>
-        </button>))}</div>
-      {lb !== null && <div className="lb" dir="ltr" onClick={() => setLb(null)}>
-        <button className="x" aria-label="close"><X size={26} /></button>
-        <button className="nv l" aria-label="previous" onClick={(e) => { e.stopPropagation(); go(-1) }}><ChevronLeft size={30} /></button>
-        <img src={img(D.gallery[lb], 1400)} alt="" onClick={(e) => e.stopPropagation()} />
-        <button className="nv r" aria-label="next" onClick={(e) => { e.stopPropagation(); go(1) }}><ChevronRight size={30} /></button>
-        <span className="cnt">{lb + 1} / {D.gallery.length}</span>
-      </div>}
+      <div
+        className="gal-track"
+        ref={trackRef}
+        role="region"
+        aria-label={t(D.galleryUi.strip)}
+        tabIndex="0"
+        onKeyDown={onKeyDown}
+      >
+        {D.gallery.map((image, k) => {
+          const meta = D.galleryMeta[k]
+          return (
+            <article className="gal-card" key={k}>
+              <button
+                type="button"
+                className="gal-card-btn"
+                onClick={() => setLb(k)}
+                aria-label={t(D.galleryUi.view).replace('%1', t(meta.title))}
+              >
+                <span className="gal-card-media">
+                  <img
+                    src={img(image, 760)}
+                    alt={t(meta.title)}
+                    loading="lazy"
+                    width="640"
+                    height="480"
+                    decoding="async"
+                  />
+                </span>
+                <span className="gal-card-body">
+                  <span className="gal-card-title">{t(meta.title)}</span>
+                  <span className="gal-card-meta">{t(meta.meta)}</span>
+                </span>
+              </button>
+            </article>
+          )
+        })}
+      </div>
+
+      <div className="gal-nav">
+        <button
+          type="button"
+          className="gal-arrow"
+          onClick={() => move('prev')}
+          disabled={nav.start}
+          aria-label={previousLabel}
+        >
+          <ChevronLeft size={20} />
+        </button>
+        <div className="gal-progress" aria-hidden="true">
+          <i style={{ width: `${Math.round(nav.progress * 100)}%` }} />
+        </div>
+        <button
+          type="button"
+          className="gal-arrow"
+          onClick={() => move('next')}
+          disabled={nav.end}
+          aria-label={nextLabel}
+        >
+          <ChevronRight size={20} />
+        </button>
+      </div>
+
+      {lb !== null && (
+        <div
+          className="lb"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(D.galleryUi.viewer)}
+          onClick={() => setLb(null)}
+        >
+          <button
+            type="button"
+            className="x"
+            aria-label={t(D.ui.close)}
+            autoFocus
+            onClick={(event) => { event.stopPropagation(); setLb(null) }}
+          >
+            <X size={26} />
+          </button>
+          <button
+            type="button"
+            className="nv l"
+            aria-label={previousLabel}
+            onClick={(event) => { event.stopPropagation(); go(-1) }}
+          >
+            <ChevronLeft size={30} />
+          </button>
+          <img
+            src={img(D.gallery[lb], 1400)}
+            alt={t(D.galleryMeta[lb].title)}
+            width="1400"
+            height="1050"
+            onClick={(event) => event.stopPropagation()}
+          />
+          <button
+            type="button"
+            className="nv r"
+            aria-label={nextLabel}
+            onClick={(event) => { event.stopPropagation(); go(1) }}
+          >
+            <ChevronRight size={30} />
+          </button>
+          <span className="cnt" dir="ltr">{lb + 1} / {D.gallery.length}</span>
+        </div>
+      )}
     </div></section>
   )
 }
@@ -791,14 +1021,200 @@ function Blog() {
   )
 }
 
+const BannerTrendIcon = ({ size = 24, ...rest }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" {...rest}>
+    <path d="M3 20h18" />
+    <path d="M5 20v-5" />
+    <path d="M10 20V9" />
+    <path d="M15 20v-7" />
+    <path d="M20 20V4" />
+    <path d="m4 9 5-4 4 3 7-6" />
+  </svg>
+)
+
+const AppStoreGlyph = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path fill="currentColor" d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
+  </svg>
+)
+
+const GooglePlayGlyph = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path fill="#4285F4" d="M3.61 2.21a1.74 1.74 0 0 0-.38 1.12v17.34c0 .44.14.83.38 1.12l.06.06 9.72-9.72v-.22L3.67 2.15l-.06.06Z" />
+    <path fill="#0F9D58" d="m16.4 15.46-3.01-3.01v-.22l3.01-3.01.07.04 3.57 2.03c1.02.58 1.02 1.52 0 2.1l-3.57 2.03-.07.04Z" />
+    <path fill="#F4B400" d="m16.47 15.42-3.08-3.08-9.78 9.78c.34.36.89.4 1.51.05l11.35-6.75Z" />
+    <path fill="#DB4437" d="M16.47 8.58 5.12 1.83c-.62-.35-1.17-.31-1.51.05l9.78 9.78 3.08-3.08Z" />
+  </svg>
+)
+
 function AppBanner() {
-  const t = useT(); const a = D.app; const ic = [Dumbbell, Utensils, Droplets]
+  const t = useT()
+  const a = D.app
+  const ui = a.ui
+  const bannerRef = useRef(null)
+  const [inView, setInView] = useState(false)
+  const cardIcons = [Dumbbell, Salad, BannerTrendIcon]
+  const tabIcons = [HomeIcon, Dumbbell, Salad, UserIcon]
+  const titleParts = t(a.t).split('*')
+  const titleLead = titleParts[0]
+  const titleAccent = titleParts[1] || ''
+  const heroSrc = img(D.gallery[2], 440).replace('&q=80', '&q=70') + '&fm=webp'
+
+  useEffect(() => {
+    const node = bannerRef.current
+    if (!node) return
+    if (typeof IntersectionObserver === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setInView(true)
+      return
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setInView(true)
+        observer.disconnect()
+      }
+    }, { threshold: 0.12 })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
   return (
-    <section className="sec flush"><div className="wrap"><div className="banner">
-      <div><h2><Rich s={t(a.t)} /></h2><p>{t(a.d)}</p>
-        <div className="row"><a className="store" href="#">App Store</a><a className="store" href="#">Google Play</a></div></div>
-      <div className="mock"><p><b>{t(a.today)}</b><em>{t(a.pct)}</em></p>{a.items.map((x, k) => { const I = ic[k]; return <div key={k}><I size={18} />{t(x)}</div> })}</div>
-    </div></div></section>
+    <section className="sec flush app-banner-s">
+      <div className="wrap banner-wrap">
+        <div ref={bannerRef} className={'app-banner' + (inView ? ' is-in' : '')}>
+          <svg className="banner-wave" viewBox="0 0 1200 220" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="banner-wave-fill" x1="600" y1="30" x2="600" y2="220" gradientUnits="userSpaceOnUse">
+                <stop stopColor="var(--b-brand)" stopOpacity=".11" />
+                <stop offset="1" stopColor="var(--b-brand)" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <path d="M0 112C180 54 328 44 516 86C703 128 854 180 1004 156C1090 142 1156 119 1200 96V220H0V112Z" fill="url(#banner-wave-fill)" />
+            <path d="M0 112C180 54 328 44 516 86C703 128 854 180 1004 156C1090 142 1156 119 1200 96" stroke="var(--b-brand)" strokeOpacity=".17" strokeWidth="1.5" />
+          </svg>
+
+          <div className="banner-copy">
+            <span className="banner-badge" aria-hidden="true"><Dumbbell size={25} strokeWidth={1.8} /></span>
+            <h2 className="banner-title">
+              <span className="banner-title-line">{titleLead}</span>
+              <span className="banner-title-line banner-title-accent">
+                {titleAccent}
+                <svg className="banner-swoosh" viewBox="0 0 320 18" preserveAspectRatio="none" aria-hidden="true">
+                  <path d="M4 12c65-9 129-10 312-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                  <path d="M30 16c70-6 137-7 276-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" opacity=".35" />
+                </svg>
+              </span>
+            </h2>
+            <p className="banner-desc">{t(a.d)}</p>
+            <div className="banner-actions">
+              <a className="banner-store banner-store--apple" href="https://apps.apple.com/us/app/smart-fitness-nutrition/id0000000000" target="_blank" rel="noopener noreferrer" aria-label={t(ui.appleAria)}>
+                <AppStoreGlyph />
+                <span>{t(ui.apple)}</span>
+              </a>
+              <a className="banner-store banner-store--google" href="https://play.google.com/store/apps/details?id=com.sfne.smartfitness" target="_blank" rel="noopener noreferrer" aria-label={t(ui.googleAria)}>
+                <GooglePlayGlyph />
+                <span>{t(ui.google)}</span>
+              </a>
+            </div>
+          </div>
+
+          <div className="banner-visual" aria-hidden="true">
+            <span className="banner-glow" />
+            <svg className="banner-ring" viewBox="0 0 560 560" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="banner-ring-stroke" x1="84" y1="54" x2="476" y2="506" gradientUnits="userSpaceOnUse">
+                  <stop stopColor="var(--b-brand)" stopOpacity="0" />
+                  <stop offset=".28" stopColor="var(--b-brand)" stopOpacity=".95" />
+                  <stop offset=".62" stopColor="var(--b-brand)" stopOpacity=".26" />
+                  <stop offset="1" stopColor="var(--b-brand)" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <circle cx="280" cy="280" r="236" stroke="url(#banner-ring-stroke)" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="760 724" transform="rotate(-42 280 280)" />
+              <circle cx="280" cy="280" r="252" stroke="var(--b-brand)" strokeOpacity=".07" strokeWidth="1.5" strokeDasharray="2 13" />
+            </svg>
+
+            <div className="banner-phone">
+              <div className="banner-screen">
+                <span className="banner-island" />
+                <div className="banner-status">
+                  <span>{t(ui.time)}</span>
+                  <span className="banner-status-icons">
+                    <svg width="17" height="12" viewBox="0 0 17 12" fill="none" aria-hidden="true">
+                      <rect x="0" y="8" width="3" height="4" rx=".7" fill="currentColor" />
+                      <rect x="4.5" y="6" width="3" height="6" rx=".7" fill="currentColor" />
+                      <rect x="9" y="3.5" width="3" height="8.5" rx=".7" fill="currentColor" />
+                      <rect x="13.5" y="1" width="3" height="11" rx=".7" fill="currentColor" />
+                    </svg>
+                    <svg width="15" height="12" viewBox="0 0 15 12" fill="none" aria-hidden="true">
+                      <path d="M1 4.2a9.6 9.6 0 0 1 13 0M3.7 6.9a5.8 5.8 0 0 1 7.6 0M6.4 9.6a2.1 2.1 0 0 1 2.2 0" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                    </svg>
+                    <svg width="22" height="12" viewBox="0 0 22 12" fill="none" aria-hidden="true">
+                      <rect x=".7" y=".7" width="18" height="10.6" rx="2.5" stroke="currentColor" strokeOpacity=".7" />
+                      <rect x="2.7" y="2.7" width="13.6" height="6.6" rx="1.2" fill="currentColor" />
+                      <path d="M20 3.7v4.6a2.4 2.4 0 0 0 0-4.6Z" fill="currentColor" fillOpacity=".7" />
+                    </svg>
+                  </span>
+                </div>
+
+                <div className="banner-app-head">
+                  <div className="banner-app-brand">
+                    <span className="banner-app-mark"><Logo /></span>
+                    <span><b>{t(ui.brand)}</b><small>{t(ui.tagline)}</small></span>
+                  </div>
+                  <span className="banner-bell"><Bell size={15} /><i /></span>
+                </div>
+
+                <div className="banner-screen-hero">
+                  <img src={heroSrc} alt="" width="440" height="520" loading="lazy" decoding="async" />
+                  <div className="banner-screen-copy">
+                    <h3><Rich s={t(ui.phoneTitle)} /></h3>
+                    <span className="banner-screen-cta">{t(ui.phoneCta)}<ArrowUpRight size={14} /></span>
+                  </div>
+                </div>
+
+                <div className="banner-tabs">
+                  {ui.tabs.map((tab, index) => {
+                    const Icon = tabIcons[index]
+                    return <span key={index} className={'banner-tab' + (index === 0 ? ' is-active' : '')}><Icon size={17} /><span>{t(tab)}</span></span>
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="banner-cards">
+              {ui.cards.map((card, index) => {
+                const Icon = cardIcons[index]
+                return (
+                  <div className="banner-float" style={{ '--i': index }} key={index}>
+                    <div className="banner-float-inner">
+                      <div className="banner-float-card">
+                        <span className="banner-float-icon"><Icon size={23} strokeWidth={1.8} /></span>
+                        <span className="banner-float-text"><b>{t(card.title)}</b><small>{t(card.sub)}</small></span>
+                        <span className="banner-float-arrow"><ArrowUpRight size={14} /></span>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            <div className="banner-stat">
+              <span className="banner-stat-copy"><b>{t(ui.statValue)}</b><span>{t(ui.statLabel)}</span></span>
+              <svg viewBox="0 0 72 34" width="72" height="34" aria-hidden="true">
+                <defs>
+                  <linearGradient id="banner-stat-fill" x1="0" y1="0" x2="0" y2="34" gradientUnits="userSpaceOnUse">
+                    <stop stopColor="var(--b-accent)" stopOpacity=".28" />
+                    <stop offset="1" stopColor="var(--b-accent)" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                <path d="M2 30 16 25 28 27 41 18 54 20 70 7V34H2Z" fill="url(#banner-stat-fill)" />
+                <path d="M2 30 16 25 28 27 41 18 54 20 70 7" stroke="var(--b-accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <circle cx="70" cy="7" r="2.5" fill="var(--b-accent)" />
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   )
 }
 
