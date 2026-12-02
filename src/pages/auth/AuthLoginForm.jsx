@@ -285,7 +285,7 @@ export function AuthLoginForm() {
         <span>{t(D.auth.orDivider)}</span>
       </div>
 
-      <form className="auth-form" onSubmit={handleSubmit} noValidate>
+      <form className="auth-form login-form" onSubmit={handleSubmit} noValidate>
         <div className="form-group">
           <label htmlFor="login-email">{t(D.auth.email)}</label>
           <div className={`input-wrap${emailError ? ' invalid' : ''}`}>
@@ -298,7 +298,6 @@ export function AuthLoginForm() {
               placeholder={t(D.auth.emailPlaceholder)}
               required
               autoComplete="email"
-              dir="ltr"
               aria-invalid={Boolean(emailError)}
               aria-describedby={emailError ? 'login-email-error' : undefined}
             />
@@ -332,7 +331,6 @@ export function AuthLoginForm() {
               placeholder={t(D.auth.passwordPlaceholder)}
               required
               autoComplete="current-password"
-              dir="ltr"
               aria-invalid={Boolean(passwordError)}
               aria-describedby={passwordError ? 'login-password-error' : undefined}
             />
@@ -353,8 +351,9 @@ export function AuthLoginForm() {
         </div>
 
         <div className="form-group-inline">
-          <label className="checkbox-label">
+          <label className="checkbox-label" htmlFor="login-remember">
             <input
+              id="login-remember"
               type="checkbox"
               checked={rememberMe}
               onChange={(event) => setRememberMe(event.target.checked)}
