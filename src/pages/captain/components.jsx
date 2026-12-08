@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
+  ArrowRight,
   Camera,
   Check,
   CheckCircle2,
@@ -18,14 +19,17 @@ import { SPECIALIZATION_OPTIONS } from '../../constants/captainEnums';
 export function formatLocalizedDate(value, lang) {
   if (!value) return '';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
+  if (Number.isNaN(date.getTime())) return '';
   try {
     return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-GB', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
     }).format(date);
   } catch {
-    return value;
+    return '';
   }
 }
 
@@ -49,6 +53,12 @@ export function StatusBadge({ statusKey = 'unknown' }) {
   );
 }
 
+function formatFileSize(bytes) {
+  if (!bytes || Number.isNaN(bytes)) return '';
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 /**
  * Image picker with client-side type/size checks and an object-URL preview.
  * The selected File lives in the parent so wizard steps can remount without
@@ -64,6 +74,7 @@ export function ImageUploadField({
   disabled = false,
   error = '',
   onChange,
+  existingLabel = null,
 }) {
   const t = useT();
   const inputRef = useRef(null);
@@ -111,6 +122,8 @@ export function ImageUploadField({
 
   const shownError = localError || error;
   const preview = objectUrl || initialPreview;
+  const fileName = file?.name || (initialPreview ? t(existingLabel || D.captain.currentImageKept) : t(D.captain.noFileSelected));
+  const fileSize = file ? formatFileSize(file.size) : '';
 
   return (
     <div className={`form-group captain-upload${shownError ? ' invalid' : ''}`}>
@@ -123,21 +136,31 @@ export function ImageUploadField({
       </div>
 
       <div className="captain-upload-inner">
-        <div className="profile-avatar-wrapper captain-preview">
+        <div className="captain-upload-preview" aria-hidden="true">
           {preview ? (
-            <img src={preview} alt="" className="profile-avatar-img" />
+            <img src={preview} alt="" />
           ) : (
-            <div className="profile-avatar-placeholder">
-              <ImageIcon size={30} />
+            <div className="captain-upload-placeholder">
+              <ImageIcon size={28} />
+              <span>{t(D.captain.noFileSelected)}</span>
             </div>
           )}
-          <label className="avatar-upload-btn" htmlFor={id} title={t(D.captain.chooseImage)}>
-            <Camera size={16} />
+        </div>
+
+        <div className="captain-upload-file-meta">
+          <span className="captain-file-name" dir="auto" title={fileName}>{fileName}</span>
+          {fileSize ? <span className="captain-file-size" dir="ltr">{fileSize}</span> : null}
+        </div>
+
+        <div className="captain-upload-actions">
+          <label className={`btn ghost sm${disabled ? ' is-disabled' : ''}`} htmlFor={id}>
+            <Camera size={15} aria-hidden="true" />
+            <span>{t(D.captain.chooseImage)}</span>
             <input
               ref={inputRef}
               id={id}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,.jpg,.jpeg,.png"
               className="captain-file-input"
               aria-label={t(label)}
               aria-invalid={Boolean(shownError)}
@@ -146,17 +169,8 @@ export function ImageUploadField({
               onChange={handleChange}
             />
           </label>
-        </div>
-
-        <div className="captain-upload-meta">
-          <span className="captain-file-name" dir="ltr">
-            {file?.name ||
-              (initialPreview
-                ? t(D.captain.currentImageKept)
-                : t(D.captain.noFileSelected))}
-          </span>
           {file && !disabled ? (
-            <button type="button" className="btn ghost xs" onClick={clear}>
+            <button type="button" className="btn ghost sm" onClick={clear}>
               {t(D.captain.removeImage)}
             </button>
           ) : null}
@@ -258,23 +272,49 @@ export function PasswordRules({ password = '', confirmPassword, includeSymbol = 
   );
 }
 
+export function StatusInfoTiles({ details = [] }) {
+  if (!details.length) return null;
+  return (
+    <div className="captain-details">
+      {details.map(([label, value, span]) => (
+        <div key={String(label)} className={`captain-detail${span ? ' is-wide' : ''}`}>
+          <span>{label}</span>
+          <b dir="auto" style={{ unicodeBidi: 'plaintext' }}>{value}</b>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function RejectionReasonBlock({ title, reason }) {
+  if (!reason) return null;
+  return (
+    <div className="captain-review rejected" role="alert">
+      <div className="captain-review-title">
+        <AlertCircle size={15} aria-hidden="true" />
+        <b>{title}</b>
+      </div>
+      <p>{reason}</p>
+    </div>
+  );
+}
+
 /** Shared status presentation for public, authenticated and resubmit flows. */
-export function ApplicationStatusCard({ application, showResubmit = true, children }) {
+export function ApplicationStatusCard({ application, showResubmit = true, children, email = '' }) {
   const t = useT();
   const lang = document.documentElement.lang || 'ar';
   const isPending = application.statusKey === 'pending';
+  const applicationEmail = String(email || application?.email || '').trim().toLowerCase();
 
-  // The server's English `message` is intentionally not rendered; the badge
-  // below always uses our localized D.captain status labels.
   const details = [];
   const submittedAt = formatLocalizedDate(application.submittedAt, lang);
-  if (submittedAt) details.push([D.captain.submittedAt, submittedAt]);
+  if (submittedAt) details.push([t(D.captain.submittedAt), submittedAt, false]);
 
   if (!isPending) {
     const reviewedAt = formatLocalizedDate(application.reviewedAt, lang);
-    if (reviewedAt) details.push([D.captain.reviewedAt, reviewedAt]);
+    if (reviewedAt) details.push([t(D.captain.reviewedAt), reviewedAt, false]);
     if (application.reviewerName) {
-      details.push([D.captain.reviewer, application.reviewerName]);
+      details.push([t(D.captain.reviewer), application.reviewerName, true]);
     }
   }
 
@@ -287,32 +327,21 @@ export function ApplicationStatusCard({ application, showResubmit = true, childr
 
       {children}
 
-      {application.statusKey === 'rejected' && application.rejectionReason && (
-        <div className="captain-review rejected" role="alert">
-          <b>{t(D.captain.rejectionReason)}</b>
-          <p>{application.rejectionReason}</p>
-        </div>
+      {application.statusKey === 'rejected' && (
+        <RejectionReasonBlock title={t(D.captain.rejectionReason)} reason={application.rejectionReason} />
       )}
 
-      {details.length > 0 && (
-        <div className="captain-details">
-          {details.map(([label, value]) => (
-            <div key={label} className="captain-detail">
-              <span>{t(label)}</span>
-              <b>{value}</b>
-            </div>
-          ))}
-        </div>
-      )}
+      <StatusInfoTiles details={details} />
 
       {application.statusKey === 'rejected' && showResubmit && application.id && (
         <div className="captain-actions">
           <Link
             className="btn accent sm"
-            to={`/captain/resubmit/${encodeURIComponent(application.id)}`}
-            state={{ application }}
+            to={`/captain/resubmit/${encodeURIComponent(application.id)}${applicationEmail ? `?email=${encodeURIComponent(applicationEmail)}` : ''}`}
+            state={{ application: { ...application, email: applicationEmail || application?.email || '' } }}
           >
-            {t(D.captain.editResubmit)}
+            <span>{t(D.captain.editResubmit)}</span>
+            <ArrowRight size={16} className="flip" aria-hidden="true" />
           </Link>
         </div>
       )}

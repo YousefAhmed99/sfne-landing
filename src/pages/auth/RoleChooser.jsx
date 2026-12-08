@@ -1,9 +1,9 @@
 import { Link } from 'react-router-dom';
-import { Dumbbell, UserCheck } from 'lucide-react';
+import { Dumbbell, Stethoscope, UserCheck } from 'lucide-react';
 import { useT } from '../../ctx';
 import { D } from '../../data';
 
-/** Shared two-card role picker for /register and /login. */
+/** Shared role picker for /register and /login. */
 export function RoleChooser({ basePath, mode }) {
   const t = useT();
   const isRegister = mode === 'register';
@@ -24,6 +24,14 @@ export function RoleChooser({ basePath, mode }) {
         ? D.roleChoice.captainRegisterDesc
         : D.roleChoice.captainLoginDesc,
       Icon: UserCheck,
+    },
+    {
+      key: 'professional',
+      label: D.roleChoice.professional,
+      description: isRegister
+        ? D.roleChoice.professionalRegisterDesc
+        : D.roleChoice.professionalLoginDesc,
+      Icon: Stethoscope,
     },
   ];
 

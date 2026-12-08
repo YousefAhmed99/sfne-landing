@@ -133,3 +133,39 @@ export function validateImageFile(file, maxBytes = 5 * 1024 * 1024) {
   if (file.size > maxBytes) return 'large';
   return '';
 }
+
+const DOC_EXT_RE = /\.(jpg|jpeg|png|pdf)$/i;
+const DOC_MIME = new Set(['image/jpeg', 'image/jpg', 'image/png', 'application/pdf']);
+const IMG_EXT_RE = /\.(jpg|jpeg|png)$/i;
+const IMG_MIME = new Set(['image/jpeg', 'image/jpg', 'image/png']);
+
+/** Documents: jpg/jpeg/png/pdf, max 5MB. Returns '' | 'type' | 'large'. */
+export function validateDocumentFile(file, maxBytes = 5 * 1024 * 1024) {
+  if (!file) return '';
+  const name = String(file.name || '');
+  const type = String(file.type || '').toLowerCase();
+  const okType = DOC_MIME.has(type) || DOC_EXT_RE.test(name);
+  if (!okType) return 'type';
+  if (file.size > maxBytes) return 'large';
+  return '';
+}
+
+/** Profile image: jpg/jpeg/png only, max 5MB. Returns '' | 'type' | 'large'. */
+export function validateProfileImageFile(file, maxBytes = 5 * 1024 * 1024) {
+  if (!file) return '';
+  const name = String(file.name || '');
+  const type = String(file.type || '').toLowerCase();
+  const okType = IMG_MIME.has(type) || (IMG_EXT_RE.test(name) && !/\.pdf$/i.test(name));
+  if (!okType) return 'type';
+  if (file.size > maxBytes) return 'large';
+  return '';
+}
+
+/** Egyptian mobile pattern (010/011/012/015 + 8 digits), also allows +20 form. */
+export function validateEgyptianMobile(value = '') {
+  const raw = String(value).trim();
+  if (!raw) return 'required';
+  const compact = raw.replace(/[\s-]/g, '');
+  const ok = /^(\+?20|0)?1[0125]\d{8}$/.test(compact);
+  return ok ? '' : 'invalid';
+}

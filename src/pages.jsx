@@ -15,6 +15,11 @@ export { CaptainApplyPage } from './pages/captain/CaptainApplyPage'
 export { CaptainStatusPage } from './pages/captain/CaptainStatusPage'
 export { CaptainMyApplicationPage } from './pages/captain/CaptainMyApplicationPage'
 export { CaptainResubmitPage } from './pages/captain/CaptainResubmitPage'
+export { ProfessionalApplyPage } from './pages/professional/ProfessionalApplyPage'
+export { ProfessionalReceivedPage } from './pages/professional/ProfessionalReceivedPage'
+export { ProfessionalStatusPage } from './pages/professional/ProfessionalStatusPage'
+export { ProfessionalResubmitPage } from './pages/professional/ProfessionalResubmitPage'
+export { ProfessionalMyApplicationPage } from './pages/professional/ProfessionalMyApplicationPage'
 
 export function NotFound() {
   const t = useT()
@@ -36,3 +41,4 @@ export function Article() {
     </main>
   )
 }
+
