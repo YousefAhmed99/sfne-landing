@@ -14,6 +14,7 @@ import { D } from '../../data';
 import { authApi } from '../../api/auth';
 import { parseJwt } from '../../api/client';
 import { captainsApi, normalizeApplication } from '../../api/captains';
+import { professionalsApi, normalizeProfessionalApplication } from '../../api/professionals';
 import {
   getErrorMessage,
   isCaptainApprovalError,
@@ -119,17 +120,38 @@ export function AuthLoginForm() {
       }
 
       const lang = document.documentElement.lang || 'ar';
-      const captainApproval = res.status === 403 || isCaptainApprovalError(res);
-      setError(
-        captainApproval ? t(D.captain.loginNotApproved) : getErrorMessage(res, lang)
-      );
+      const approvalBlocked = res.status === 403 || isCaptainApprovalError(res);
       setIsUnconfirmed(isEmailNotConfirmedError(res));
-      setIsCaptainApproval(captainApproval);
+      setIsCaptainApproval(approvalBlocked);
 
-      // Only a 403 can mean an unapproved captain account. Look up the typed
-      // email and show our own localized status box for pending/rejected only.
-      if (captainApproval) {
+      if (approvalBlocked) {
         const lookupEmail = email.trim();
+
+        // Professional flow: if an application exists, redirect to the
+        // professional status page (spec requirement) with a clear message.
+        try {
+          const proRes = await professionalsApi.getStatusByEmail(lookupEmail);
+          if (proRes.isSuccess && proRes.object) {
+            const proApp = normalizeProfessionalApplication(proRes.object);
+            if (proApp.statusKey === 'pending' || proApp.statusKey === 'rejected' || proApp.statusKey === 'approved') {
+              navigate(`/professional/status?email=${encodeURIComponent(lookupEmail)}`, {
+                replace: true,
+                state: {
+                  email: lookupEmail,
+                  message: D.professional.loginNotApproved,
+                  fromLogin403: true,
+                },
+              });
+              return;
+            }
+          }
+        } catch {
+          // Fall back to captain handling below.
+        }
+
+        setError(t(D.captain.loginNotApproved));
+
+        // Captain lookup: show localized pending/rejected box when found.
         setStatusLoading(true);
         try {
           const statusResponse = await captainsApi.getApplicationStatus(lookupEmail);
@@ -148,7 +170,11 @@ export function AuthLoginForm() {
         } finally {
           setStatusLoading(false);
         }
+        return;
       }
+
+      // 401 / other errors keep the existing behavior.
+      setError(getErrorMessage(res, lang));
     } catch (err) {
       setError(err.message || t(D.auth.genericError));
     } finally {

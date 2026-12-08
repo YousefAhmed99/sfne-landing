@@ -127,6 +127,40 @@ const ERROR_MAP = {
     'لم تقدم طلب كابتن بعد.',
     "You haven't submitted a captain application yet.",
   ],
+
+  // Professional (nutrition doctor) application responses.
+  'Professional.NotApproved': [
+    'حسابك المهني قيد المراجعة أو لم تتم الموافقة عليه بعد. تابع حالة طلبك.',
+    'Your professional account is under review or not approved yet. Check your application status.',
+  ],
+  'Professional.ApplicationPending': [
+    'طلبك قيد المراجعة. لن تتمكن من تسجيل الدخول قبل الموافقة عليه.',
+    'Your application is pending review. You cannot sign in until it is approved.',
+  ],
+  'Professional.ApplicationRejected': [
+    'تم رفض طلبك المهني. راجع سبب الرفض ثم أعد الإرسال بعد التعديل.',
+    'Your professional application was rejected. Review the reason and resubmit after editing.',
+  ],
+  'Professional.DuplicateLicenseNumber': [
+    'رقم الترخيص مسجل مسبقاً. يرجى التحقق من الرقم.',
+    'This license number is already registered. Please verify the number.',
+  ],
+  'Professional.NotFound': [
+    'الطلب غير موجود.',
+    'Application not found.',
+  ],
+  'Professional.AlreadyApproved': [
+    'تمت الموافقة على طلبك بالفعل ولا يمكن إعادة إرساله.',
+    'Your application has already been approved and cannot be resubmitted.',
+  ],
+  'Professional.PendingReview': [
+    'طلبك قيد المراجعة ولا يمكن إعادة إرساله الآن.',
+    'Your application is pending review and cannot be resubmitted yet.',
+  ],
+  'Professional.NotSubmitted': [
+    'لم تقدم طلباً مهنياً بعد.',
+    "You haven't submitted a professional application yet.",
+  ],
   ExternalLoginFailed: [
     'تعذر إتمام تسجيل الدخول عبر حساب Google. يرجى المحاولة لاحقاً.',
     'Unable to complete Google sign-in. Please try again later.',

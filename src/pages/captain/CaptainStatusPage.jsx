@@ -17,15 +17,19 @@ export function CaptainStatusPage() {
 
   const location = useLocation();
   const [params] = useSearchParams();
-  const queryEmail = params.get('email') || '';
-  const successMessage = location.state?.message;
+  const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
+  const queryEmail = normalizeEmail(params.get('email') || '');
+  const stateEmail = normalizeEmail(location.state?.email || '');
+  const initialEmail = queryEmail || stateEmail;
 
-  const [email, setEmail] = useState(queryEmail || location.state?.email || '');
+  const [email, setEmail] = useState(initialEmail);
   const [fieldError, setFieldError] = useState('');
   const [error, setError] = useState('');
   const [errorKind, setErrorKind] = useState('');
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [pendingSuccess, setPendingSuccess] = useState(location.state?.message || '');
+  const [successMessage, setSuccessMessage] = useState('');
 
   useLangChangeReset(() => {
     setFieldError('');
@@ -35,30 +39,37 @@ export function CaptainStatusPage() {
 
   const search = useCallback(async (value) => {
     const translate = tRef.current;
-    const state = validateEmail(value);
-    if (state) {
-      setFieldError(
-        translate(state === 'invalid' ? D.auth.emailInvalid : D.auth.emailRequired)
-      );
-      setError('');
-      setErrorKind('bad-request');
-      setResult(null);
-      return;
-    }
-
+    const normalized = normalizeEmail(value);
+    const state = validateEmail(normalized);
     setFieldError('');
     setError('');
     setErrorKind('');
     setResult(null);
+    setSuccessMessage('');
+
+    if (state) {
+      setPendingSuccess('');
+      setFieldError(
+        translate(state === 'invalid' ? D.auth.emailInvalid : D.auth.emailRequired)
+      );
+      return;
+    }
+
     setLoading(true);
+    if (import.meta.env.DEV) console.debug('[captain-status] lookup email:', normalized);
 
     try {
-      const response = await captainsApi.getApplicationStatus(value.trim());
+      const response = await captainsApi.getApplicationStatus(normalized);
       if (response.isSuccess && response.object) {
         setResult(normalizeApplication(response.object));
+        setPendingSuccess((prev) => {
+          if (prev) setSuccessMessage(prev);
+          return '';
+        });
         return;
       }
 
+      setPendingSuccess('');
       if (
         response.status === 404 ||
         response.message === 'Captain.NotFound' ||
@@ -75,6 +86,7 @@ export function CaptainStatusPage() {
         setErrorKind('generic');
       }
     } catch (requestError) {
+      setPendingSuccess('');
       setError(requestError.message || translate(D.captain.statusLoadError));
       setErrorKind('generic');
     } finally {
@@ -82,12 +94,14 @@ export function CaptainStatusPage() {
     }
   }, []);
 
-  // Email links from the application success page can auto-run the search.
+  // Email links / redirects can auto-run the search (only when a valid email is present).
   useEffect(() => {
-    if (!queryEmail) return;
-    setEmail(queryEmail);
-    search(queryEmail);
-  }, [queryEmail, search]);
+    if (!initialEmail) return;
+    setEmail(initialEmail);
+    const state = validateEmail(initialEmail);
+    if (state) return;
+    search(initialEmail);
+  }, [initialEmail, search]);
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -170,7 +184,7 @@ export function CaptainStatusPage() {
             </div>
           )}
 
-          {!loading && result && <ApplicationStatusCard application={result} />}
+          {!loading && result && <ApplicationStatusCard application={result} email={email} />}
 
           {!loading && result?.statusKey === 'approved' && (
             <div className="auth-alert success captain-approved" role="status">

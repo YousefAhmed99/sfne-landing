@@ -2,9 +2,12 @@ import { useState, useEffect, useContext, useRef } from 'react'
 import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link, Navigate } from 'react-router-dom'
 import { Bell, Dumbbell, Home as HomeIcon, Leaf, Moon, Sun, Globe, Menu, X, Check, Star, ShieldCheck, HeartPulse, UserCheck, Salad, Building2, Utensils, Stethoscope, Plus, Mail, Phone, MapPin, ArrowUpRight, ArrowRight, ArrowLeftRight, Droplets, ChevronLeft, ChevronRight, Quote, UserPlus, Target, ClipboardCheck, Trophy, CheckCircle2, Lock, User as UserIcon, LogOut } from 'lucide-react'
 import { D, img } from './data'
+import appBannerHero from './assets/app-banner-hero.webp'
+import moveraLogo from './assets/movera-logo.webp'
+import { APP_STORE_URL, GOOGLE_PLAY_URL } from './constants/storeLinks'
 import { Ctx, Auth, useT, useAuth } from './ctx'
 import { AuthProvider } from './context/AuthContext'
-import { Article, NotFound, LoginPage, RegisterPage, ConfirmEmailPage, ForgotPasswordPage, ResetPasswordPage, GoogleCallbackPage, ProfilePage, CaptainApplyPage, CaptainStatusPage, CaptainMyApplicationPage, CaptainResubmitPage } from './pages'
+import { Article, NotFound, LoginPage, RegisterPage, ConfirmEmailPage, ForgotPasswordPage, ResetPasswordPage, GoogleCallbackPage, ProfilePage, CaptainApplyPage, CaptainStatusPage, CaptainMyApplicationPage, CaptainResubmitPage, ProfessionalApplyPage, ProfessionalReceivedPage, ProfessionalStatusPage, ProfessionalResubmitPage, ProfessionalMyApplicationPage } from './pages'
 
 const Logo = () => <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.57 14.86L22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43L16.29 22l2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43L22 16.29z" /></svg>
 const Rich = ({ s }) => s.split('*').map((p, i) => (i % 2 ? <em key={i} className="ac">{p}</em> : p))
@@ -55,8 +58,8 @@ function Header({ lang, setLang, dark, setDark, open }) {
               {D.nav.map(([id, l]) => <a key={id} href={'#' + id} className={pathname === '/' && act === id ? 'on' : ''}>{t(l)}</a>)}
             </nav>
             <div className="acts">
-              <button className="ib" onClick={() => setDark(!dark)} aria-label="Theme">{dark ? <Sun size={15} /> : <Moon size={15} />}</button>
-              <button className="ib" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} aria-label="Language" title={lang === 'ar' ? 'English' : 'العربية'}><Globe size={15} /></button>
+              <button className="ib" onClick={() => setDark(!dark)} aria-label={lang === 'ar' ? (dark ? 'تبديل إلى الوضع الفاتح' : 'تبديل إلى الوضع الداكن') : (dark ? 'Switch to light mode' : 'Switch to dark mode')} title={lang === 'ar' ? (dark ? 'الوضع الفاتح' : 'الوضع الداكن') : (dark ? 'Light mode' : 'Dark mode')}>{dark ? <Sun size={15} /> : <Moon size={15} />}</button>
+              <button className="ib" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} aria-label={lang === 'ar' ? 'تبديل اللغة إلى الإنجليزية' : 'Switch language to Arabic'} title={lang === 'ar' ? 'English' : 'العربية'}><Globe size={15} /></button>
 
               {isAuthenticated ? (
                 <div className="user-nav-wrap hide-s">
@@ -104,7 +107,7 @@ function Header({ lang, setLang, dark, setDark, open }) {
                 </>
               )}
 
-              <button className="ib menu" onClick={() => setMenu(!menu)} aria-label="Menu">{menu ? <X size={18} /> : <Menu size={18} />}</button>
+              <button className="ib menu" onClick={() => setMenu(!menu)} aria-label={lang === 'ar' ? 'القائمة' : 'Menu'}>{menu ? <X size={18} /> : <Menu size={18} />}</button>
             </div>
           </div>
         </div>
@@ -1021,17 +1024,6 @@ function Blog() {
   )
 }
 
-const BannerTrendIcon = ({ size = 24, ...rest }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" {...rest}>
-    <path d="M3 20h18" />
-    <path d="M5 20v-5" />
-    <path d="M10 20V9" />
-    <path d="M15 20v-7" />
-    <path d="M20 20V4" />
-    <path d="m4 9 5-4 4 3 7-6" />
-  </svg>
-)
-
 const AppStoreGlyph = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
     <path fill="currentColor" d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
@@ -1051,58 +1043,21 @@ function AppBanner() {
   const t = useT()
   const a = D.app
   const ui = a.ui
-  const bannerRef = useRef(null)
-  const [inView, setInView] = useState(false)
-  const cardIcons = [Dumbbell, Salad, BannerTrendIcon]
   const tabIcons = [HomeIcon, Dumbbell, Salad, UserIcon]
   const titleParts = t(a.t).split('*')
   const titleLead = titleParts[0]
   const titleAccent = titleParts[1] || ''
-  const heroSrc = img(D.gallery[2], 440).replace('&q=80', '&q=70') + '&fm=webp'
-
-  useEffect(() => {
-    const node = bannerRef.current
-    if (!node) return
-    if (typeof IntersectionObserver === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setInView(true)
-      return
-    }
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        setInView(true)
-        observer.disconnect()
-      }
-    }, { threshold: 0.12 })
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [])
+  const heroSrc = appBannerHero
 
   return (
     <section className="sec flush app-banner-s">
       <div className="wrap banner-wrap">
-        <div ref={bannerRef} className={'app-banner' + (inView ? ' is-in' : '')}>
-          <svg className="banner-wave" viewBox="0 0 1200 220" preserveAspectRatio="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="banner-wave-fill" x1="600" y1="30" x2="600" y2="220" gradientUnits="userSpaceOnUse">
-                <stop stopColor="var(--b-brand)" stopOpacity=".11" />
-                <stop offset="1" stopColor="var(--b-brand)" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <path d="M0 112C180 54 328 44 516 86C703 128 854 180 1004 156C1090 142 1156 119 1200 96V220H0V112Z" fill="url(#banner-wave-fill)" />
-            <path d="M0 112C180 54 328 44 516 86C703 128 854 180 1004 156C1090 142 1156 119 1200 96" stroke="var(--b-brand)" strokeOpacity=".17" strokeWidth="1.5" />
-          </svg>
-
+        <div className="app-banner">
           <div className="banner-copy">
             <span className="banner-badge" aria-hidden="true"><Dumbbell size={25} strokeWidth={1.8} /></span>
             <h2 className="banner-title">
               <span className="banner-title-line">{titleLead}</span>
-              <span className="banner-title-line banner-title-accent">
-                {titleAccent}
-                <svg className="banner-swoosh" viewBox="0 0 320 18" preserveAspectRatio="none" aria-hidden="true">
-                  <path d="M4 12c65-9 129-10 312-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-                  <path d="M30 16c70-6 137-7 276-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" opacity=".35" />
-                </svg>
-              </span>
+              <span className="banner-title-line banner-title-accent">{titleAccent}</span>
             </h2>
             <p className="banner-desc">{t(a.d)}</p>
             <div className="banner-actions">
@@ -1157,14 +1112,15 @@ function AppBanner() {
 
                 <div className="banner-app-head">
                   <div className="banner-app-brand">
-                    <span className="banner-app-mark"><Logo /></span>
-                    <span><b>{t(ui.brand)}</b><small>{t(ui.tagline)}</small></span>
+                    <span className="banner-app-logo-pill">
+                      <img src={moveraLogo} alt="MOVERA" width="480" height="133" className="banner-app-logo" />
+                    </span>
                   </div>
                   <span className="banner-bell"><Bell size={15} /><i /></span>
                 </div>
 
                 <div className="banner-screen-hero">
-                  <img src={heroSrc} alt="" width="440" height="520" loading="lazy" decoding="async" />
+                  <img src={heroSrc} alt="" width="420" height="560" loading="lazy" decoding="async" />
                   <div className="banner-screen-copy">
                     <h3><Rich s={t(ui.phoneTitle)} /></h3>
                     <span className="banner-screen-cta">{t(ui.phoneCta)}<ArrowUpRight size={14} /></span>
@@ -1178,23 +1134,6 @@ function AppBanner() {
                   })}
                 </div>
               </div>
-            </div>
-
-            <div className="banner-cards">
-              {ui.cards.map((card, index) => {
-                const Icon = cardIcons[index]
-                return (
-                  <div className="banner-float" style={{ '--i': index }} key={index}>
-                    <div className="banner-float-inner">
-                      <div className="banner-float-card">
-                        <span className="banner-float-icon"><Icon size={23} strokeWidth={1.8} /></span>
-                        <span className="banner-float-text"><b>{t(card.title)}</b><small>{t(card.sub)}</small></span>
-                        <span className="banner-float-arrow"><ArrowUpRight size={14} /></span>
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
             </div>
 
             <div className="banner-stat">
@@ -1378,6 +1317,11 @@ function Shell() {
             <Route path="/captain/status" element={<CaptainStatusPage />} />
             <Route path="/captain/my-application" element={<RequireAuth><CaptainMyApplicationPage /></RequireAuth>} />
             <Route path="/captain/resubmit/:id" element={<CaptainResubmitPage />} />
+            <Route path="/professional/apply" element={<ProfessionalApplyPage />} />
+            <Route path="/professional/received" element={<ProfessionalReceivedPage />} />
+            <Route path="/professional/status" element={<ProfessionalStatusPage />} />
+            <Route path="/professional/resubmit/:id" element={<ProfessionalResubmitPage />} />
+            <Route path="/professional/my-application" element={<RequireAuth><ProfessionalMyApplicationPage /></RequireAuth>} />
             <Route path="/blog/:id" element={<Article />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
@@ -1389,3 +1333,6 @@ function Shell() {
 }
 
 export default function App() { return <BrowserRouter><Shell /></BrowserRouter> }
+
+
+
