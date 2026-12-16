@@ -20,6 +20,10 @@ export { ProfessionalReceivedPage } from './pages/professional/ProfessionalRecei
 export { ProfessionalStatusPage } from './pages/professional/ProfessionalStatusPage'
 export { ProfessionalResubmitPage } from './pages/professional/ProfessionalResubmitPage'
 export { ProfessionalMyApplicationPage } from './pages/professional/ProfessionalMyApplicationPage'
+export { GymOwnerApplyPage } from './pages/gymOwner/GymOwnerApplyPage'
+export { GymOwnerStatusPage } from './pages/gymOwner/GymOwnerStatusPage'
+export { GymOwnerMyApplicationPage } from './pages/gymOwner/GymOwnerMyApplicationPage'
+export { GymOwnerResubmitPage } from './pages/gymOwner/GymOwnerResubmitPage'
 
 export function NotFound() {
   const t = useT()

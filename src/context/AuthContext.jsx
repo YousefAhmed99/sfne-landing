@@ -1,346 +1,144 @@
-import {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  useCallback,
-  useRef,
-} from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { authApi } from '../api/auth';
-import {
-  getStoredAccessToken,
-  getStoredRefreshToken,
-  getStoredUser,
-  getStoredRememberMe,
-  setStoredSession,
-  clearStoredSession,
-  parseJwt,
-  isTokenExpired,
-} from '../api/client';
+import { clearStoredSession } from '../api/client';
 
 export const AuthContext = createContext(null);
 
+function normalizeUser(raw = {}, fallback = {}) {
+  const src = raw?.object && typeof raw.object === 'object' ? raw.object : raw;
+  const claimRole = src?.role || src?.roles || src?.Role || src?.Roles || fallback.roles || [];
+  const roles = Array.isArray(claimRole) ? claimRole.filter(Boolean).map(String) : [claimRole].filter(Boolean).map(String);
+  return {
+    ...fallback,
+    ...src,
+    userId: src?.userId || src?.id || src?.Id || fallback.userId || '',
+    email: src?.email || src?.Email || fallback.email || '',
+    userName: src?.userName || src?.username || src?.UserName || fallback.userName || '',
+    firstName: src?.firstName || src?.FirstName || fallback.firstName || '',
+    lastName: src?.lastName || src?.LastName || fallback.lastName || '',
+    phoneNumber: src?.phoneNumber || src?.PhoneNumber || fallback.phoneNumber || '',
+    profileImageUrl: src?.profileImageUrl || src?.ProfileImageUrl || fallback.profileImageUrl || '',
+    roles,
+  };
+}
+
 export function AuthProvider({ children, modalOpener }) {
-  const [token, setToken] = useState(getStoredAccessToken());
-  const [refreshToken, setRefreshToken] = useState(getStoredRefreshToken());
-  const [user, setUser] = useState(getStoredUser());
+  const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const userRef = useRef(null);
 
-  // Keep a ref so stable callbacks can read the latest user without re-creating.
-  const userRef = useRef(user);
-  useEffect(() => {
-    userRef.current = user;
-  }, [user]);
+  useEffect(() => { userRef.current = user; }, [user]);
 
-  // Extract user profile from JWT claims, merged over any cached profile data.
-  const extractUserFromToken = useCallback((jwtToken, fallback = {}) => {
-    if (!jwtToken) return fallback || null;
-    const claims = parseJwt(jwtToken) || {};
-    const claimRole =
-      claims.role ||
-      claims.roles ||
-      claims['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] ||
-      [];
-
-    return {
-      ...fallback,
-      userId:
-        fallback.userId ||
-        claims.sub ||
-        claims.nameid ||
-        claims['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'] ||
-        '',
-      email:
-        fallback.email ||
-        claims.email ||
-        claims['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress'] ||
-        '',
-      userName:
-        fallback.userName ||
-        claims.unique_name ||
-        claims['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name'] ||
-        '',
-      firstName: fallback.firstName || claims.given_name || '',
-      lastName: fallback.lastName || claims.family_name || '',
-      phoneNumber: fallback.phoneNumber || '',
-      profileImageUrl: fallback.profileImageUrl || '',
-      roles: Array.isArray(claimRole) ? claimRole : [claimRole].filter(Boolean),
-    };
-  }, []);
-
-  // Clear React state + browser storage without calling the backend.
   const clearLocalSession = useCallback(() => {
-    setToken(null);
-    setRefreshToken(null);
     setUser(null);
-    clearStoredSession();
+    userRef.current = null;
+    clearStoredSession(); // clears any legacy local/session token storage
   }, []);
 
-  // Save session to state & storage.
-  // rememberMe=true → localStorage (persists); false → sessionStorage (tab only)
-  const saveSession = useCallback(
-    (newToken, newRefreshToken, userData = null, rememberMe = getStoredRememberMe()) => {
-      setToken(newToken);
-      setRefreshToken(newRefreshToken);
-
-      const baseUser = userRef.current || {};
-      const mergedUser = userData
-        ? { ...baseUser, ...userData }
-        : extractUserFromToken(newToken, baseUser) || baseUser;
-
-      setUser(mergedUser);
-      userRef.current = mergedUser;
-      setStoredSession(newToken, newRefreshToken, mergedUser, rememberMe);
-      setSessionExpired(false);
-
-      return mergedUser;
-    },
-    [extractUserFromToken]
-  );
-
-  // Logout & clear session. Also revokes the refresh token server-side.
-  const logout = useCallback(
-    async ({ localOnly = false } = {}) => {
-      const curToken = getStoredAccessToken();
-      const curRefresh = getStoredRefreshToken();
-
-      if (!localOnly && curToken) {
-        try {
-          if (curRefresh) {
-            await authApi.revokeRefreshToken({ token: curToken, refreshToken: curRefresh });
-          }
-          await authApi.logout();
-        } catch (err) {
-          // Logout must always succeed locally even if the network/revoke fails.
-          console.warn('Logout cleanup warning:', err);
-        }
-      }
-
-      clearLocalSession();
-      setSessionExpired(false);
-    },
-    [clearLocalSession]
-  );
-
-  // Load the latest account profile from the backend.
   const loadProfile = useCallback(async () => {
-    const curToken = getStoredAccessToken();
-    if (!curToken) return null;
-
     try {
       const res = await authApi.getAccountInfo();
-      if (res.isSuccess && res.object) {
-        const data = res.object;
-        const prev = userRef.current || {};
-        const updated = {
-          ...prev,
-          ...data,
-          firstName: data.firstName || data.FirstName || prev.firstName || '',
-          lastName: data.lastName || data.LastName || prev.lastName || '',
-          email: data.email || data.Email || prev.email || '',
-          userName: data.userName || data.UserName || prev.userName || '',
-          phoneNumber: data.phoneNumber || data.PhoneNumber || prev.phoneNumber || '',
-          profileImageUrl:
-            data.profileImageUrl || data.ProfileImageUrl || prev.profileImageUrl || '',
-        };
-        userRef.current = updated;
-        setUser(updated);
-        setStoredSession(
-          curToken,
-          getStoredRefreshToken(),
-          updated,
-          getStoredRememberMe()
-        );
-        return data;
+      if (res?.isSuccess && res.object) {
+        const next = normalizeUser(res.object, userRef.current || {});
+        setUser(next);
+        userRef.current = next;
+        return next;
       }
-    } catch (err) {
-      console.error('Failed to load profile:', err);
-    }
-    return null;
-  }, []);
-
-  // Refresh the access token (called by the interval or initial auth check).
-  const refreshSession = useCallback(async () => {
-    const curToken = getStoredAccessToken();
-    const curRefresh = getStoredRefreshToken();
-
-    if (!curToken || !curRefresh) {
-      clearLocalSession();
-      return false;
-    }
-
-    try {
-      const res = await authApi.refreshToken({
-        token: curToken,
-        refreshToken: curRefresh,
-      });
-
-      if (res.isSuccess && res.object) {
-        const newToken = res.object.token || res.object.accessToken || res.object.jwtToken || curToken;
-        const newRefresh = res.object.refreshToken || curRefresh;
-        saveSession(newToken, newRefresh, userRef.current, getStoredRememberMe());
-        return true;
+      // 401/403 means no valid cookie session
+      if (res?.status === 401 || res?.status === 403) {
+        clearLocalSession();
       }
-    } catch (err) {
-      console.warn('Token refresh failed:', err);
+      return null;
+    } catch {
+      return null;
     }
+  }, [clearLocalSession]);
 
-    clearLocalSession();
-    setSessionExpired(true);
-    return false;
-  }, [saveSession, clearLocalSession]);
-
-  // Initial auth check (runs once).
+  // Cookie-first session restore: ask backend who the user is.
   const didInit = useRef(false);
   useEffect(() => {
     if (didInit.current) return;
     didInit.current = true;
     let cancelled = false;
-
-    (async function initAuth() {
-      const storedToken = getStoredAccessToken();
-      const storedRefresh = getStoredRefreshToken();
-
-      if (storedToken) {
-        if (isTokenExpired(storedToken)) {
-          if (storedRefresh) {
-            await refreshSession();
-          } else {
-            clearLocalSession();
-          }
-        } else {
-          setToken(storedToken);
-          setRefreshToken(storedRefresh);
-          const cachedUser =
-            getStoredUser() || extractUserFromToken(storedToken, userRef.current || {});
-          setUser(cachedUser);
-          userRef.current = cachedUser;
-          // Refresh profile in the background.
-          loadProfile().catch(() => {});
-        }
-      }
-
+    (async () => {
+      await loadProfile();
       if (!cancelled) setIsLoading(false);
     })();
+    return () => { cancelled = true; };
+  }, [loadProfile]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshSession, loadProfile, extractUserFromToken, clearLocalSession]);
-
-  // React to token refreshes triggered by the low-level API client.
+  // React to 401 refresh failures from the low-level client.
   useEffect(() => {
-    const onSessionExpired = () => {
+    const onExpired = () => {
       clearLocalSession();
       setSessionExpired(true);
     };
-
-    const onTokensRefreshed = (event) => {
-      const detail = event.detail || {};
-      if (!detail.token) return;
-      setToken(detail.token);
-      setRefreshToken(detail.refreshToken || getStoredRefreshToken());
-      if (detail.user) {
-        setUser(detail.user);
-        userRef.current = detail.user;
-      }
-    };
-
-    window.addEventListener('sfne:session-expired', onSessionExpired);
-    window.addEventListener('sfne:tokens-refreshed', onTokensRefreshed);
-
+    window.addEventListener('sfne:session-expired', onExpired);
+    window.addEventListener('auth:logout', onExpired);
     return () => {
-      window.removeEventListener('sfne:session-expired', onSessionExpired);
-      window.removeEventListener('sfne:tokens-refreshed', onTokensRefreshed);
+      window.removeEventListener('sfne:session-expired', onExpired);
+      window.removeEventListener('auth:logout', onExpired);
     };
   }, [clearLocalSession]);
 
-  // Check every minute whether the access token is close to expiry.
-  useEffect(() => {
-    if (!token) return undefined;
-
-    const interval = setInterval(() => {
-      const current = getStoredAccessToken();
-      if (current && isTokenExpired(current)) {
-        refreshSession().catch(() => {});
-      }
-    }, 60 * 1000);
-
-    return () => clearInterval(interval);
-  }, [token, refreshSession]);
-
-  // ======================== Action Methods ========================
-
-  const login = useCallback(
-    async ({ email, password, rememberMe = true }) => {
-      const res = await authApi.login({ email, password });
-
-      if (res.isSuccess && res.object) {
-        const accToken = res.object.token || res.object.accessToken || res.object.jwtToken;
-        const refToken = res.object.refreshToken || '';
-
-        if (!accToken) {
-          return {
-            ...res,
-            isSuccess: false,
-            message: 'User.InvalidJwtToken',
-            errors: ['Login succeeded but no access token was returned.'],
-          };
+  const login = useCallback(async ({ email, password }) => {
+    const res = await authApi.login({ email, password });
+    if (res?.isSuccess) {
+      // Primary source of truth: /Account/info (works with HttpOnly cookies).
+      const profile = await loadProfile();
+      // Backward compat: if backend returns user/token payload, normalize it.
+      if (!profile && res.object && typeof res.object === 'object') {
+        const fallback = normalizeUser({ ...res.object, email: res.object.email || email }, {});
+        if (fallback.email || fallback.userName || fallback.userId) {
+          setUser(fallback);
+          userRef.current = fallback;
         }
-
-        saveSession(
-          accToken,
-          refToken,
-          {
-            userId: res.object.userId || res.object.id || '',
-            email: res.object.email || email,
-            userName: res.object.userName || res.object.username || '',
-            firstName: res.object.firstName || '',
-            lastName: res.object.lastName || '',
-            phoneNumber: res.object.phoneNumber || '',
-          },
-          rememberMe
-        );
-
-        // Load the full account profile in the background.
-        loadProfile().catch(() => {});
       }
-
-      return res;
-    },
-    [saveSession, loadProfile]
-  );
+      return { ...res, user: userRef.current || profile || null };
+    }
+    return res;
+  }, [loadProfile]);
 
   const register = useCallback((data) => authApi.register(data), []);
   const confirmEmail = useCallback(({ userId, code }) => authApi.confirmEmail({ userId, code }), []);
   const resendConfirmEmail = useCallback(({ email }) => authApi.resendConfirmEmail({ email }), []);
   const forgotPassword = useCallback(({ email }) => authApi.forgotPassword({ email }), []);
-  const resetPassword = useCallback(
-    ({ email, code, newPassword }) => authApi.resetPassword({ email, code, newPassword }),
-    []
-  );
+  const resetPassword = useCallback(({ email, code, newPassword }) => authApi.resetPassword({ email, code, newPassword }), []);
 
-  const updateProfile = useCallback(
-    async (formData) => {
-      const res = await authApi.updateAccountInfo(formData);
-      if (res.isSuccess) await loadProfile();
-      return res;
-    },
-    [loadProfile]
-  );
+  const logout = useCallback(async ({ localOnly = false } = {}) => {
+    if (!localOnly) {
+      try { await authApi.logout(); } catch { /* always clear locally */ }
+    }
+    clearLocalSession();
+    setSessionExpired(false);
+  }, [clearLocalSession]);
 
-  const changePassword = useCallback(
-    ({ currentPassword, newPassword }) =>
-      authApi.changePassword({ currentPassword, newPassword }),
-    []
-  );
+  const updateProfile = useCallback(async (formData) => {
+    const res = await authApi.updateAccountInfo(formData);
+    if (res?.isSuccess) await loadProfile();
+    return res;
+  }, [loadProfile]);
+
+  const changePassword = useCallback(({ currentPassword, newPassword }) => authApi.changePassword({ currentPassword, newPassword }), []);
+
+  // Backward-compat for GoogleCallbackPage old flow (token in URL).
+  const saveSession = useCallback(async (_token, _refreshToken, userData = null) => {
+    if (userData && typeof userData === 'object') {
+      const next = normalizeUser(userData, userRef.current || {});
+      setUser(next);
+      userRef.current = next;
+    }
+    // Cookie model: real session comes from backend cookies; hydrate from /Account/info.
+    await loadProfile();
+    return userRef.current;
+  }, [loadProfile]);
 
   const value = {
-    token,
-    refreshToken,
+    token: null, // cookie mode: JS cannot read HttpOnly token
+    refreshToken: null,
     user,
-    isAuthenticated: Boolean(token),
+    isAuthenticated: Boolean(user),
     isLoading,
     sessionExpired,
     clearSessionExpired: () => setSessionExpired(false),
@@ -351,12 +149,12 @@ export function AuthProvider({ children, modalOpener }) {
     forgotPassword,
     resetPassword,
     logout,
-    refreshSession,
+    refreshSession: loadProfile, // compat name; cookie refresh is handled by api client
     loadProfile,
     updateProfile,
     changePassword,
     saveSession,
-    open: modalOpener, // For backwards compatibility with previous CTA modal triggers
+    open: modalOpener,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -364,8 +162,6 @@ export function AuthProvider({ children, modalOpener }) {
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
+  if (!ctx) throw new Error('useAuth must be used within an AuthProvider');
   return ctx;
 }

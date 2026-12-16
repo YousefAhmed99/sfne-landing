@@ -7,7 +7,7 @@ import moveraLogo from './assets/movera-logo.webp'
 import { APP_STORE_URL, GOOGLE_PLAY_URL } from './constants/storeLinks'
 import { Ctx, Auth, useT, useAuth } from './ctx'
 import { AuthProvider } from './context/AuthContext'
-import { Article, NotFound, LoginPage, RegisterPage, ConfirmEmailPage, ForgotPasswordPage, ResetPasswordPage, GoogleCallbackPage, ProfilePage, CaptainApplyPage, CaptainStatusPage, CaptainMyApplicationPage, CaptainResubmitPage, ProfessionalApplyPage, ProfessionalReceivedPage, ProfessionalStatusPage, ProfessionalResubmitPage, ProfessionalMyApplicationPage } from './pages'
+import { Article, NotFound, LoginPage, RegisterPage, ConfirmEmailPage, ForgotPasswordPage, ResetPasswordPage, GoogleCallbackPage, ProfilePage, CaptainApplyPage, CaptainStatusPage, CaptainMyApplicationPage, CaptainResubmitPage, ProfessionalApplyPage, ProfessionalReceivedPage, ProfessionalStatusPage, ProfessionalResubmitPage, ProfessionalMyApplicationPage, GymOwnerApplyPage, GymOwnerStatusPage, GymOwnerMyApplicationPage, GymOwnerResubmitPage } from './pages'
 
 const Logo = () => <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.57 14.86L22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43L16.29 22l2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43L22 16.29z" /></svg>
 const Rich = ({ s }) => s.split('*').map((p, i) => (i % 2 ? <em key={i} className="ac">{p}</em> : p))
@@ -1322,6 +1322,10 @@ function Shell() {
             <Route path="/professional/status" element={<ProfessionalStatusPage />} />
             <Route path="/professional/resubmit/:id" element={<ProfessionalResubmitPage />} />
             <Route path="/professional/my-application" element={<RequireAuth><ProfessionalMyApplicationPage /></RequireAuth>} />
+            <Route path="/gym-owner/apply" element={<GuestOnly><GymOwnerApplyPage /></GuestOnly>} />
+            <Route path="/gym-owner/status" element={<GymOwnerStatusPage />} />
+            <Route path="/gym-owner/my-application" element={<RequireAuth><GymOwnerMyApplicationPage /></RequireAuth>} />
+            <Route path="/gym-owner/resubmit/:id" element={<GymOwnerResubmitPage />} />
             <Route path="/blog/:id" element={<Article />} />
             <Route path="*" element={<NotFound />} />
           </Routes>

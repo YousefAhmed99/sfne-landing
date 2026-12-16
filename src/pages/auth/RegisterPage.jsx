@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import { useT } from '../../ctx';
 import { D } from '../../data';
 import { CaptainApplyForm } from '../captain/CaptainApplyForm';
+import { GymOwnerApplyForm } from '../gymOwner/GymOwnerApplyForm';
 import { ProfessionalApplyForm } from '../professional/ProfessionalApplyForm';
 import { RoleChooser } from './RoleChooser';
 import { TraineeRegisterForm } from './TraineeRegisterForm';
@@ -11,11 +12,12 @@ export function RegisterPage() {
   const t = useT();
   const [searchParams] = useSearchParams();
   const requested = searchParams.get('role');
-  const role = ['trainee', 'captain', 'professional'].includes(requested) ? requested : '';
+  const role = ['trainee', 'captain', 'professional', 'gymOwner'].includes(requested) ? requested : '';
   const unknownRole = Boolean(requested) && !role;
   const isCaptain = role === 'captain';
   const isProfessional = role === 'professional';
-  const wide = isCaptain || isProfessional;
+  const isGymOwner = role === 'gymOwner';
+  const wide = isCaptain || isProfessional || isGymOwner;
   const topLinks = (
     <div className="auth-top-links">
       <Link to="/" className="auth-back-link">
@@ -41,6 +43,11 @@ export function RegisterPage() {
             <>
               {topLinks}
               <ProfessionalApplyForm />
+            </>
+          ) : role === 'gymOwner' ? (
+            <>
+              {topLinks}
+              <GymOwnerApplyForm />
             </>
           ) : (
             <>
