@@ -12,7 +12,7 @@
 
 const ENV_BASE =
   typeof import.meta !== 'undefined' && import.meta.env
-    ? import.meta.env.VITE_API_BASE
+    ? (import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_BASE || '')
     : '';
 
 export const API_BASE = (ENV_BASE || '').replace(/\/$/, '');
@@ -23,6 +23,12 @@ export const API_BASE = (ENV_BASE || '').replace(/\/$/, '');
  * redirect would move that cookie to the website domain and break the flow).
  */
 export const BACKEND_ORIGIN = (ENV_BASE || 'https://sfeg-system.runasp.net').replace(/\/$/, '');
+
+/**
+ * Cookie-mode auth is the primary model (HttpOnly AuthToken/RefreshToken).
+ * Legacy token storage is kept only for backward compatibility.
+ */
+export const AUTH_COOKIE_MODE = true;
 
 const STORAGE_KEYS = {
   TOKEN: 'sfne_access_token',
@@ -187,48 +193,66 @@ async function performTokenRefresh() {
   const oldToken = getStoredAccessToken();
   const oldRefreshToken = getStoredRefreshToken();
 
-  if (!oldToken || !oldRefreshToken) {
-    return { ok: false, reason: 'missing-tokens' };
+  // Cookie mode: try empty body first (backend reads HttpOnly cookies).
+  // Legacy mode: fallback to token/refreshToken body when stored tokens exist.
+  const attempts = [
+    { body: JSON.stringify({}), cookieMode: true },
+  ];
+  if (oldToken && oldRefreshToken) {
+    attempts.push({ body: JSON.stringify({ token: oldToken, refreshToken: oldRefreshToken }), cookieMode: false });
   }
 
-  try {
-    const res = await fetch(`${API_BASE}/api/Author/refresh-token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ token: oldToken, refreshToken: oldRefreshToken }),
-    });
+  let lastFailure = { ok: false, reason: 'refresh-rejected' };
+  for (const attempt of attempts) {
+    try {
+      const res = await fetch(`${API_BASE}/api/Author/refresh-token`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: attempt.body,
+      });
 
-    const data = await res.json().catch(() => null);
-    const { token, refreshToken, user } = extractTokens(data);
+      const data = await res.json().catch(() => null);
+      const { token, refreshToken, user } = extractTokens(data);
+      const ok = res.ok && data && data.isSuccess !== false;
 
-    if (res.ok && data && data.isSuccess !== false && token) {
-      const rememberMe = getStoredRememberMe();
-      const nextUser = user || getStoredUser();
-      setStoredSession(token, refreshToken || oldRefreshToken, nextUser, rememberMe);
-
-      const detail = {
-        token,
-        refreshToken: refreshToken || oldRefreshToken,
-        user: nextUser,
-      };
-      if (isBrowser) {
-        window.dispatchEvent(new CustomEvent('sfne:tokens-refreshed', { detail }));
+      // Cookie mode success: backend may return no tokens; cookies are the source of truth.
+      if (ok && (attempt.cookieMode || token)) {
+        const rememberMe = getStoredRememberMe();
+        const nextUser = user || getStoredUser();
+        if (token) {
+          setStoredSession(token, refreshToken || oldRefreshToken || '', nextUser, rememberMe);
+        }
+        const detail = {
+          token: token || oldToken || '',
+          refreshToken: refreshToken || oldRefreshToken || '',
+          user: nextUser,
+          cookieMode: attempt.cookieMode && !token,
+        };
+        if (isBrowser) {
+          window.dispatchEvent(new CustomEvent('sfne:tokens-refreshed', { detail }));
+        }
+        return { ok: true, ...detail };
       }
-      return { ok: true, ...detail };
-    }
 
-    return { ok: false, reason: data?.message || 'refresh-rejected', status: res.status };
-  } catch (error) {
-    return { ok: false, reason: error?.message || 'refresh-network-error' };
+      lastFailure = { ok: false, reason: data?.message || 'refresh-rejected', status: res.status };
+      // If cookie-mode attempt failed with auth error and we have legacy tokens, try them.
+      if (!(attempt.cookieMode && oldToken && oldRefreshToken && (res.status === 400 || res.status === 401))) {
+        // keep trying next attempt only in the specific fallback case above
+      }
+    } catch (error) {
+      lastFailure = { ok: false, reason: error?.message || 'refresh-network-error' };
+    }
   }
+  return lastFailure;
 }
 
 function expireSession(reason) {
   clearStoredSession();
   if (isBrowser) {
-    window.dispatchEvent(
-      new CustomEvent('sfne:session-expired', { detail: { reason: reason || 'refresh-failed' } })
-    );
+    const detail = { reason: reason || 'refresh-failed' };
+    window.dispatchEvent(new CustomEvent('sfne:session-expired', { detail }));
+    window.dispatchEvent(new CustomEvent('auth:logout', { detail }));
   }
 }
 
@@ -246,6 +270,8 @@ export async function apiFetch(endpoint, options = {}) {
   const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
   const headers = new Headers(fetchOptions.headers || {});
 
+  // Cookie mode is primary (HttpOnly cookies via credentials:'include').
+  // Attach Bearer token only when a legacy token exists (backward compat).
   let token = getStoredAccessToken();
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
@@ -253,12 +279,13 @@ export async function apiFetch(endpoint, options = {}) {
 
   const isFormData =
     typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
-  if (!isFormData && !headers.has('Content-Type')) {
+  // IMPORTANT: do not set Content-Type for FormData (browser adds boundary).
+  if (!isFormData && !headers.has('Content-Type') && fetchOptions.body !== undefined) {
     headers.set('Content-Type', 'application/json');
   }
   if (!headers.has('Accept')) headers.set('Accept', 'application/json');
 
-  const config = { ...fetchOptions, headers };
+  const config = { credentials: 'include', ...fetchOptions, headers };
 
   try {
     let response = await fetch(url, config);
@@ -266,15 +293,9 @@ export async function apiFetch(endpoint, options = {}) {
     if (
       response.status === 401 &&
       !_retry &&
-      token &&
       shouldTryRefresh(endpoint)
     ) {
-      const refreshToken = getStoredRefreshToken();
-
-      if (!refreshToken) {
-        expireSession('missing-refresh-token');
-        return parseResponse(response);
-      }
+      // Cookie mode may have no readable token/refresh token; still attempt refresh once.
 
       // Queue concurrent requests behind a single refresh call.
       if (isRefreshing) {

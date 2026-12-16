@@ -69,6 +69,7 @@ const EMPTY = {
   academicDegree: '',
   yearsOfExperience: '',
   licenseNumber: '',
+  syndicateCardNumber: '',
   licenseAuthority: '',
   clinicAddress: '',
   consultationMode: '',
@@ -109,7 +110,7 @@ function fieldToStep(field) {
   const map = {
     firstName: 0, lastName: 0, email: 0, password: 0, confirmPassword: 0, phoneNumber: 0, city: 0, gender: 0,
     professionType: 1, specializations: 1, academicDegree: 1, yearsOfExperience: 1,
-    licenseNumber: 2, licenseAuthority: 2, clinicAddress: 2, consultationMode: 2, isAcceptingNewClients: 2, bio: 2,
+    licenseNumber: 2, syndicateCardNumber: 2, licenseAuthority: 2, clinicAddress: 2, consultationMode: 2, isAcceptingNewClients: 2, bio: 2,
     nationalIdImage: 2, syndicateCardImage: 2, licenseImage: 2, profileImage: 2, additionalDocuments: 2,
   };
   return map[field] ?? 0;
@@ -206,6 +207,8 @@ export function ProfessionalApplyForm({ mode = 'apply', initialValues = null, ap
     if (step === 2) {
       const lic = validateRequired(form.licenseNumber);
       if (lic) next.licenseNumber = D.professional.requiredField;
+      const syn = validateRequired(form.syndicateCardNumber);
+      if (syn) next.syndicateCardNumber = D.professional.requiredField;
       if (!String(form.consultationMode)) next.consultationMode = D.professional.requiredField;
       if (!isResubmit) {
         if (!form.nationalIdImage) next.nationalIdImage = D.professional.nationalIdRequired;
@@ -266,14 +269,18 @@ export function ProfessionalApplyForm({ mode = 'apply', initialValues = null, ap
       }
       const fieldCode = getProfessionalFieldErrorCode(res);
       if (fieldCode) {
-        const msg = fieldCode.key === 'duplicateEmail' ? D.professional.duplicateEmail : D.professional.duplicateLicense;
+        const msg =
+          fieldCode.key === 'duplicateEmail' ? D.professional.duplicateEmail :
+          fieldCode.key === 'duplicateSyndicate' ? D.professional.duplicateSyndicateNumber :
+          D.professional.duplicateLicense;
         jumpToField(fieldCode.field, t(msg));
         return;
       }
       const raw = getApiError(res, '');
       const lower = String(raw).toLowerCase();
       if (lower.includes('email') && (lower.includes('duplicate') || lower.includes('exist') || res.status === 409)) { jumpToField('email', t(D.professional.duplicateEmail)); return; }
-      if (lower.includes('license') && (lower.includes('duplicate') || lower.includes('exist') || res.status === 409)) { jumpToField('licenseNumber', t(D.professional.duplicateLicense)); return; }
+      if (lower.includes('syndicate') && (lower.includes('duplicate') || lower.includes('exist') || lower.includes('already') || res.status === 409)) { jumpToField('syndicateCardNumber', t(D.professional.duplicateSyndicateNumber)); return; }
+      if (lower.includes('license') && (lower.includes('duplicate') || lower.includes('exist') || lower.includes('already') || res.status === 409)) { jumpToField('licenseNumber', t(D.professional.duplicateLicense)); return; }
       if (lower.includes('file') || lower.includes('document') || lower.includes('image') || lower.includes('attachment')) wizard.goTo(2);
       if (isResubmit && res.status === 400 && (lower.includes('reject') || lower.includes('status') || lower.includes('pending') || lower.includes('approved') || lower.includes('notrejected'))) {
         const email = form.email || initialValues?.email || '';
@@ -495,6 +502,17 @@ export function ProfessionalApplyForm({ mode = 'apply', initialValues = null, ap
                       {invalid('licenseNumber') && <small id="pro-licenseNumber-error" className="field-error" role="alert">{t(fieldErrors.licenseNumber)}</small>}
                     </div>
                     <div className="form-group">
+                      <label htmlFor="pro-syndicateCardNumber">{t(D.professional.syndicateCardNumber)} <span className="req">*</span></label>
+                      <div className={`input-wrap${invalid('syndicateCardNumber') ? ' invalid' : ''}`}>
+                        <input id="pro-syndicateCardNumber" name="syndicateCardNumber" value={form.syndicateCardNumber} onChange={onInput} placeholder={t(D.professional.syndicateCardNumberPlaceholder)} dir="ltr" aria-invalid={invalid('syndicateCardNumber')} aria-describedby="pro-syn-hint pro-syndicateCardNumber-error" />
+                      </div>
+                      <small id="pro-syn-hint" className="field-hint">{t(D.professional.syndicateCardNumberHint)}</small>
+                      {invalid('syndicateCardNumber') && <small id="pro-syndicateCardNumber-error" className="field-error" role="alert">{t(fieldErrors.syndicateCardNumber)}</small>}
+                    </div>
+                  </div>
+
+                  <div className="form-row-2">
+                    <div className="form-group">
                       <label htmlFor="pro-licenseAuthority">{t(D.professional.licenseAuthority)} <span className="label-hint" style={{ fontWeight: 400 }}>{t(D.professional.optionalHint)}</span></label>
                       <div className="input-wrap">
                         <input id="pro-licenseAuthority" name="licenseAuthority" value={form.licenseAuthority} onChange={onInput} placeholder={t(D.professional.licenseAuthorityPlaceholder)} />
@@ -583,6 +601,7 @@ export function ProfessionalApplyForm({ mode = 'apply', initialValues = null, ap
                       <button type="button" className="btn ghost xs" onClick={() => wizard.goTo(2)}>{t(D.professional.reviewEdit)}</button>
                     </div>
                     <ReviewRow label={t(D.professional.licenseNumber)} value={summaryValue(form.licenseNumber)} />
+                    <ReviewRow label={t(D.professional.syndicateCardNumber)} value={summaryValue(form.syndicateCardNumber)} />
                     <ReviewRow label={t(D.professional.licenseAuthority)} value={summaryValue(form.licenseAuthority)} />
                     <ReviewRow label={t(D.professional.consultationMode)} value={labelFor(CONSULTATION_MODE_OPTIONS, form.consultationMode, t)} />
                     <ReviewRow label={t(D.professional.isAcceptingNewClients)} value={form.isAcceptingNewClients ? t(D.ui.yes) : t(D.ui.no)} />

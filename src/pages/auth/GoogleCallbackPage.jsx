@@ -94,7 +94,16 @@ export function GoogleCallbackPage() {
           return;
         }
 
-        // 4. Nothing usable in the URL
+        // 4. Cookie mode: backend may have set HttpOnly cookies and redirected back.
+        const profile = await loadProfile().catch(() => null);
+        if (profile) {
+          setStatus('success');
+          const destination = readPostLoginRedirect();
+          setTimeout(() => navigate(destination, { replace: true }), 800);
+          return;
+        }
+
+        // 5. Nothing usable in the URL and no active cookie session.
         setStatus('error');
         setErrorMessage(
           document.documentElement.lang === 'ar'

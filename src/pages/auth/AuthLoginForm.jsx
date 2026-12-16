@@ -12,9 +12,9 @@ import {
 import { useAuth, useLangChangeReset, useT } from '../../ctx';
 import { D } from '../../data';
 import { authApi } from '../../api/auth';
-import { parseJwt } from '../../api/client';
 import { captainsApi, normalizeApplication } from '../../api/captains';
 import { professionalsApi, normalizeProfessionalApplication } from '../../api/professionals';
+import { gymOwnersApi, normalizeGymOwnerApplication } from '../../api/gymOwners';
 import {
   getErrorMessage,
   isCaptainApprovalError,
@@ -24,14 +24,8 @@ import { validateEmail } from '../../utils/validation';
 import { formatLocalizedDate } from '../captain/components';
 import { GoogleIcon } from './GoogleIcon';
 
-const ROLE_CLAIM = 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role';
-
-/** Roles come from the JWT returned by login (no token storage access). */
-function rolesFromResponse(res) {
-  const token =
-    res?.object?.token || res?.object?.accessToken || res?.object?.jwtToken;
-  const claims = token ? parseJwt(token) || {} : {};
-  const claim = claims.role || claims.roles || claims[ROLE_CLAIM] || [];
+function normalizeRoles(user) {
+  const claim = user?.roles || user?.role || [];
   const values = Array.isArray(claim) ? claim : [claim];
   return values.filter(Boolean).map(String);
 }
@@ -107,13 +101,11 @@ export function AuthLoginForm() {
       });
 
       if (res.isSuccess) {
-        const roles = rolesFromResponse(res);
-        const isCaptain = roles.some(
-          (role) => role.toLowerCase() === 'captain'
-        );
+        // Cookie model: login() hydrates user from /Account/info (source of truth).
+        const roles = normalizeRoles(res.user);
+        const isCaptain = roles.some((role) => role.toLowerCase() === 'captain');
         navigate(
-          destinationFromState() ||
-            (isCaptain ? '/captain/my-application' : '/'),
+          destinationFromState() || (isCaptain ? '/captain/my-application' : '/'),
           { replace: true }
         );
         return;
@@ -146,7 +138,28 @@ export function AuthLoginForm() {
             }
           }
         } catch {
-          // Fall back to captain handling below.
+          // Fall through to gym owner/captain handling below.
+        }
+
+        // Gym owner flow: redirect to gym owner status page when an application exists.
+        try {
+          const gymRes = await gymOwnersApi.getApplicationStatusByEmail(lookupEmail);
+          if (gymRes.isSuccess && gymRes.object) {
+            const gymApp = normalizeGymOwnerApplication(gymRes.object);
+            if (gymApp.statusKey === 'pending' || gymApp.statusKey === 'rejected' || gymApp.statusKey === 'approved') {
+              navigate(`/gym-owner/status?email=${encodeURIComponent(lookupEmail)}`, {
+                replace: true,
+                state: {
+                  email: lookupEmail,
+                  message: D.gymOwner.loginNotApproved,
+                  fromLogin403: true,
+                },
+              });
+              return;
+            }
+          }
+        } catch {
+          // Fall through to captain handling below.
         }
 
         setError(t(D.captain.loginNotApproved));

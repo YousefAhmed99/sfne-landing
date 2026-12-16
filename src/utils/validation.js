@@ -169,3 +169,41 @@ export function validateEgyptianMobile(value = '') {
   const ok = /^(\+?20|0)?1[0125]\d{8}$/.test(compact);
   return ok ? '' : 'invalid';
 }
+
+
+// ======================== Gym owner application helpers ========================
+
+export const GYM_OWNER_MAX_FILE_BYTES = 20 * 1024 * 1024;
+const GYM_DOC_EXT_RE = /\.(jpg|jpeg|png|webp|pdf)$/i;
+const GYM_DOC_MIME = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf']);
+const GYM_IMG_EXT_RE = /\.(jpg|jpeg|png|webp)$/i;
+const GYM_IMG_MIME = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+
+/** Gym owner documents: jpg/jpeg/png/webp/pdf, max 20MB. Returns '' | 'type' | 'large'. */
+export function validateGymOwnerDocumentFile(file, maxBytes = GYM_OWNER_MAX_FILE_BYTES) {
+  if (!file) return '';
+  const name = String(file.name || '');
+  const type = String(file.type || '').toLowerCase();
+  const okType = GYM_DOC_MIME.has(type) || GYM_DOC_EXT_RE.test(name);
+  if (!okType) return 'type';
+  if (file.size > maxBytes) return 'large';
+  return '';
+}
+
+/** Gym owner logo/image: jpg/jpeg/png/webp only, max 20MB. Returns '' | 'type' | 'large'. */
+export function validateGymOwnerImageFile(file, maxBytes = GYM_OWNER_MAX_FILE_BYTES) {
+  if (!file) return '';
+  const name = String(file.name || '');
+  const type = String(file.type || '').toLowerCase();
+  const okType = GYM_IMG_MIME.has(type) || (GYM_IMG_EXT_RE.test(name) && !/\.pdf$/i.test(name));
+  if (!okType) return 'type';
+  if (file.size > maxBytes) return 'large';
+  return '';
+}
+
+/** Strict Egyptian mobile per GymOwners API: ^01[0125][0-9]{8}$ */
+export function validateGymOwnerEgyptianMobile(value = '') {
+  const raw = String(value).trim();
+  if (!raw) return 'required';
+  return /^01[0125][0-9]{8}$/.test(raw) ? '' : 'invalid';
+}

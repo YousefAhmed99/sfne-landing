@@ -82,6 +82,7 @@ export function buildProfessionalFormData(values = {}, mode = 'apply') {
 
   appendText('YearsOfExperience', values.yearsOfExperience);
   appendText('LicenseNumber', values.licenseNumber);
+  appendText('SyndicateCardNumber', values.syndicateCardNumber);
   appendText('LicenseAuthority', values.licenseAuthority);
   appendText('ClinicAddress', values.clinicAddress);
 
@@ -169,6 +170,7 @@ export function normalizeProfessionalApplication(object = null) {
     academicDegree: source.academicDegree ?? '',
     yearsOfExperience: source.yearsOfExperience ?? '',
     licenseNumber: asText(source.licenseNumber),
+    syndicateCardNumber: asText(source.syndicateCardNumber),
     licenseAuthority: asText(source.licenseAuthority),
     clinicAddress: asText(source.clinicAddress),
     consultationMode: source.consultationMode ?? '',
@@ -218,8 +220,15 @@ export function getProfessionalFieldErrorCode(response) {
   if (code === 'User.EmailDuplication' || hay.includes('emailduplication') || hay.includes('duplicateemail') || hay.includes('duplicate email')) {
     return { field: 'email', key: 'duplicateEmail' };
   }
-  if (code === 'Professional.DuplicateLicenseNumber' || hay.includes('duplicatelicensenumber') || (hay.includes('license') && hay.includes('duplicate'))) {
+  if (code === 'Professional.DuplicateSyndicateCardNumber' || hay.includes('duplicatesyndicate') || (hay.includes('syndicate') && hay.includes('number') && (hay.includes('duplicate') || hay.includes('already') || hay.includes('exist')))) {
+    return { field: 'syndicateCardNumber', key: 'duplicateSyndicate' };
+  }
+  if (code === 'Professional.DuplicateLicenseNumber' || hay.includes('duplicatelicensenumber') || (hay.includes('license') && hay.includes('number') && (hay.includes('duplicate') || hay.includes('already') || hay.includes('exist'))) || (hay.includes('license') && hay.includes('duplicate') && !hay.includes('syndicate'))) {
     return { field: 'licenseNumber', key: 'duplicateLicense' };
+  }
+  // Some backends return a combined 409 for license/syndicate number; prefer syndicate-specific handling when mentioned.
+  if ((hay.includes('license') || hay.includes('syndicate')) && (hay.includes('duplicate') || hay.includes('already registered') || hay.includes('exist')) && hay.includes('syndicate')) {
+    return { field: 'syndicateCardNumber', key: 'duplicateSyndicate' };
   }
   return null;
 }

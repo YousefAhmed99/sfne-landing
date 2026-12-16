@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Dumbbell, Stethoscope, UserCheck } from 'lucide-react';
+import { Building2, Dumbbell, Stethoscope, UserCheck } from 'lucide-react';
 import { useT } from '../../ctx';
 import { D } from '../../data';
 
@@ -32,6 +32,14 @@ export function RoleChooser({ basePath, mode }) {
         ? D.roleChoice.professionalRegisterDesc
         : D.roleChoice.professionalLoginDesc,
       Icon: Stethoscope,
+    },
+    {
+      key: 'gymOwner',
+      label: D.roleChoice.gymOwner,
+      description: isRegister
+        ? D.roleChoice.gymOwnerRegisterDesc
+        : D.roleChoice.gymOwnerLoginDesc,
+      Icon: Building2,
     },
   ];
 
